@@ -1,0 +1,146 @@
+export const STATUSES = ["todo", "doing", "review", "done"] as const
+export const PRIORITIES = ["must", "should", "nice"] as const
+export type Status = (typeof STATUSES)[number]
+export type Priority = (typeof PRIORITIES)[number]
+
+export type Option = { id: string; name: string; color: string }
+export type Check = { id: string; text: string; done: boolean }
+export type Task = {
+  id: string
+  title: string
+  description: string
+  deliverable: string
+  links: { title: string; url: string }[]
+  status: Status
+  priority: Priority
+  /** YYYY-MM-DD */
+  date: string | null
+  /** The last day, when it takes several. */
+  endDate: string | null
+  hours: number | null
+  personId: string | null
+  labelId: string | null
+  createdAt: string
+  checks: Check[]
+  comments: number
+}
+/** One stretch of tracked time; no end means the timer is running. */
+export type Entry = {
+  id: string
+  title: string
+  taskId: string | null
+  labelId: string | null
+  /** ISO */
+  start: string
+  end: string | null
+}
+/* ---- Контент ---- */
+
+export const STAGES = ["idea", "text", "visual", "ready", "planned", "published"] as const
+export type PostStage = (typeof STAGES)[number]
+export const STAGE: Record<PostStage, { name: string; color: string }> = {
+  idea: { name: "Ідея", color: "#a1a1a1" },
+  text: { name: "Текст", color: "#2b7fff" },
+  visual: { name: "Візуал", color: "#8c5cf5" },
+  ready: { name: "Готово", color: "#00a63e" },
+  planned: { name: "Заплановано", color: "#fe9a00" },
+  published: { name: "Опубліковано", color: "var(--status-done)" },
+}
+
+/** The longest post text the server keeps: a blog article with its Markdown and picture lines. */
+export const MAX_TEXT = 100_000
+
+export const CHANNELS = ["linkedin", "instagram", "blog"] as const
+export type PostChannel = (typeof CHANNELS)[number]
+export const CHANNEL: Record<PostChannel, { name: string; color: string }> = {
+  linkedin: { name: "LinkedIn", color: "#0a66c2" },
+  instagram: { name: "Instagram", color: "#e1306c" },
+  blog: { name: "Блог", color: "#717680" },
+}
+
+export const REF_KINDS = ["linkedin", "carousel", "blog", "instagram"] as const
+export type RefKind = (typeof REF_KINDS)[number]
+export const REF_KIND: Record<RefKind, string> = {
+  linkedin: "LinkedIn",
+  carousel: "Карусель",
+  blog: "Блог",
+  instagram: "Instagram",
+}
+
+/** The fields of «База», in the order they are shown. */
+export const BASE_FIELDS = ["audience", "topics", "voice", "avoid", "ours", "brand"] as const
+export type BaseField = (typeof BASE_FIELDS)[number]
+
+export type Post = {
+  id: string
+  title: string
+  text: string
+  channel: PostChannel
+  stage: PostStage
+  /** YYYY-MM-DD */
+  date: string | null
+  /** File ids, oldest first */
+  images: string[]
+  comments: number
+  createdAt: string
+}
+export type Reference = {
+  id: string
+  kind: RefKind
+  url: string | null
+  why: string
+  /** File id */
+  image: string | null
+  createdAt: string
+}
+export type PostComment = {
+  id: string
+  body: string
+  authorName: string
+  mine: boolean
+  /** ISO */
+  createdAt: string
+}
+
+/** What is counted by hand on the «Ціль» page. */
+export const GOAL_COUNTS = ["clients", "calls", "offers"] as const
+export type GoalCount = (typeof GOAL_COUNTS)[number]
+export type Week = { startsOn: string; title: string }
+export type PlannerData = {
+  tasks: Task[]
+  people: Option[]
+  labels: Option[]
+  weeks: Week[]
+  entries: Entry[]
+  goal: Partial<Record<GoalCount, number>>
+  base: Partial<Record<BaseField, string>>
+  posts: Post[]
+  references: Reference[]
+  /** Null until there is a key for Claude. */
+  claude: { lastUsedAt: string | null } | null
+}
+export type FeedItem = {
+  id: string
+  kind: "comment" | "create" | "status" | "person" | "date" | "priority"
+  body: string
+  before: string
+  authorName: string
+  mine: boolean
+  /** ISO */
+  createdAt: string
+}
+
+export const STATUS: Record<Status, { name: string; color: string }> = {
+  todo: { name: "Треба зробити", color: "var(--status-todo)" },
+  doing: { name: "В роботі", color: "var(--status-doing)" },
+  review: { name: "На перевірці", color: "var(--status-review)" },
+  done: { name: "Готово", color: "var(--status-done)" },
+}
+export const PRIORITY: Record<Priority, { name: string; color: string }> = {
+  must: { name: "Головне", color: "var(--destructive)" },
+  should: { name: "Бажано", color: "var(--foreground)" },
+  nice: { name: "Якщо є час", color: "var(--ring)" },
+}
+export const COLORS = [
+  "#2b7fff", "#fe9a00", "#00a63e", "#8c5cf5", "#ee46bc", "#0891b2", "#e7000b", "#737373",
+]

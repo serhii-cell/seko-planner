@@ -1,0 +1,1 @@
+ALTER TABLE "workspace" ADD COLUMN "goal" jsonb DEFAULT '{}'::jsonb NOT NULL;

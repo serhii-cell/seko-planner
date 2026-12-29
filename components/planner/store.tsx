@@ -1,0 +1,471 @@
+"use client"
+
+import * as React from "react"
+import { toast } from "sonner"
+
+import * as api from "@/lib/actions"
+import { lastDay } from "@/lib/days"
+import { toIso } from "@/lib/format"
+import { shrink, type Shrunk } from "@/lib/image"
+import type {
+  BaseField,
+  Entry,
+  GoalCount,
+  Option,
+  PlannerData,
+  Post,
+  PostChannel,
+  PostStage,
+  Priority,
+  Reference,
+  Status,
+  Task,
+} from "@/lib/types"
+
+export type PostDraft = {
+  title: string
+  channel: PostChannel
+  stage: PostStage
+  date: string | null
+}
+export type PostPatch = Partial<PostDraft & { text: string }>
+export type RefDraft = Pick<Reference, "id" | "kind" | "url" | "why">
+
+export type Draft = {
+  title: string
+  status: Status
+  priority: Priority
+  date: string | null
+  endDate: string | null
+  personId: string | null
+  labelId: string | null
+}
+export type Patch = Partial<
+  Draft & { description: string; hours: number | null }
+>
+export type OptionKind = "person" | "label"
+
+function useStore(initial: PlannerData) {
+  const [data, setData] = React.useState(initial)
+  const saving = React.useRef(0)
+  const syncedAt = React.useRef(0)
+
+  const sync = React.useCallback(async () => {
+    if (saving.current) return
+    syncedAt.current = Date.now()
+    try {
+      const fresh = await api.refresh()
+      if (!saving.current) setData(fresh)
+    } catch {
+      // offline: keep what is on screen
+    }
+  }, [])
+
+  // Changes show at once and are saved in the background.
+  const run = React.useCallback(
+    async (
+      change: (d: PlannerData) => PlannerData,
+      save: () => Promise<unknown>,
+      // puts back what was there, for when even fetching it again fails
+      undo?: (d: PlannerData) => PlannerData
+    ) => {
+      setData(change)
+      saving.current++
+      let ok = true
+      try {
+        await save()
+      } catch {
+        ok = false
+        toast.error("Не збереглося. Перевір інтернет і спробуй ще раз.")
+      }
+      saving.current--
+      if (!ok) {
+        if (undo) setData(undo)
+        void sync()
+      }
+      return ok
+    },
+    [sync]
+  )
+
+  // Back on the page after using the phone, another tab or Claude: fetch what changed.
+  React.useEffect(() => {
+    const onShow = () => {
+      if (
+        document.visibilityState === "visible" &&
+        Date.now() - syncedAt.current > 5000
+      )
+        void sync()
+    }
+    // Side by side with Claude: what it adds shows up by itself. Only for a while
+    // after the page was last used, so a forgotten tab doesn't keep the database awake.
+    let usedAt = Date.now()
+    const onUse = () => {
+      usedAt = Date.now()
+    }
+    const timer = setInterval(() => {
+      if (Date.now() - usedAt < 20 * 60_000) onShow()
+    }, 20_000)
+    const uses = ["focus", "blur", "pointerdown", "keydown"] as const
+    uses.forEach((u) => window.addEventListener(u, onUse))
+    document.addEventListener("visibilitychange", onShow)
+    window.addEventListener("focus", onShow)
+    return () => {
+      clearInterval(timer)
+      uses.forEach((u) => window.removeEventListener(u, onUse))
+      document.removeEventListener("visibilitychange", onShow)
+      window.removeEventListener("focus", onShow)
+    }
+  }, [sync])
+
+  return React.useMemo(() => {
+    const onTask = (id: string, f: (t: Task) => Task) => (d: PlannerData) => ({
+      ...d,
+      tasks: d.tasks.map((t) => (t.id === id ? f(t) : t)),
+    })
+    type What = Pick<Entry, "title" | "taskId" | "labelId">
+    const setEntries = (f: (list: Entry[]) => Entry[]) => (d: PlannerData) => ({
+      ...d,
+      entries: f(d.entries).sort((a, b) => a.start.localeCompare(b.start)),
+    })
+    const onEntry = (id: string, p: Partial<Entry>) =>
+      setEntries((list) => list.map((e) => (e.id === id ? { ...e, ...p } : e)))
+    const running = data.entries.find((e) => !e.end)
+    const key = { person: "people", label: "labels" } as const
+
+    const onPost = (id: string, f: (p: Post) => Post) => (d: PlannerData) => ({
+      ...d,
+      posts: d.posts.map((p) => (p.id === id ? f(p) : p)),
+    })
+    const failed = (e: unknown) =>
+      toast.error(
+        e instanceof Error && e.message === "too many"
+          ? "Більше картинок у цей пост не влізе."
+          : "Картинка не завантажилась. Спробуй ще раз або іншу."
+      )
+    /** Opens a picture and makes it smaller; null, with a message, when it cannot be read. */
+    const open = async (file: Blob) => {
+      try {
+        return await shrink(file)
+      } catch {
+        toast.error("Цю картинку не вдалося відкрити. Спробуй іншу: PNG, JPG або WebP.")
+        return null
+      }
+    }
+    /** Sends a picture; gives its id, or null when it did not go. */
+    const send = async ({ full, small, width, height }: Shrunk, to: "post" | "reference", toId: string) => {
+      try {
+        const id = crypto.randomUUID()
+        const form = new FormData()
+        Object.entries({ id, to, toId, width: String(width), height: String(height) }).forEach(([k, v]) =>
+          form.append(k, v)
+        )
+        form.append("full", full)
+        form.append("small", small)
+        saving.current++
+        try {
+          const r = await fetch("/api/files", { method: "POST", body: form })
+          if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error ?? "bad")
+        } finally {
+          saving.current--
+        }
+        return id
+      } catch (e) {
+        failed(e)
+        return null
+      }
+    }
+
+    return {
+      data,
+      running,
+      setBase: (field: BaseField, value: string) => {
+        const before = data.base[field]
+        return run(
+          (d) => ({ ...d, base: { ...d.base, [field]: value } }),
+          () => api.setBase(field, value),
+          (d) => ({ ...d, base: { ...d.base, [field]: before } })
+        )
+      },
+      createPost: (draft: PostDraft) => {
+        const id = crypto.randomUUID()
+        const p: Post = { ...draft, id, text: "", images: [], comments: 0, createdAt: new Date().toISOString() }
+        void run(
+          (d) => ({ ...d, posts: [...d.posts, p] }),
+          () => api.createPost(id, draft)
+        )
+        return id
+      },
+      patchPost: (id: string, p: PostPatch) => {
+        const before = data.posts.find((x) => x.id === id)
+        const old = before ? Object.fromEntries(Object.keys(p).map((k) => [k, before[k as keyof PostPatch]])) : {}
+        return run(
+          onPost(id, (x) => ({ ...x, ...p })),
+          () => api.updatePost(id, p),
+          onPost(id, (x) => ({ ...x, ...old }))
+        )
+      },
+      removePost: (id: string) =>
+        run(
+          (d) => ({ ...d, posts: d.posts.filter((p) => p.id !== id) }),
+          () => api.deletePost(id)
+        ),
+      setPostComments: (id: string, comments: number) => setData(onPost(id, (p) => ({ ...p, comments }))),
+      /** Sends the pictures one by one; gives the ids of those that went. */
+      addPostImages: async (id: string, files: Blob[]) => {
+        const sent: string[] = []
+        for (const f of files) {
+          const pic = await open(f)
+          if (!pic) continue
+          const fileId = await send(pic, "post", id)
+          // the post is full or the network is down: the rest would fail the same way
+          if (!fileId) break
+          sent.push(fileId)
+          setData(onPost(id, (p) => (p.images.includes(fileId) ? p : { ...p, images: [...p.images, fileId] })))
+        }
+        return sent
+      },
+      removePostImage: (id: string, fileId: string) =>
+        run(
+          onPost(id, (p) => ({ ...p, images: p.images.filter((i) => i !== fileId) })),
+          () => api.deletePicture(fileId)
+        ),
+      /**
+       * Saves the reference, then its picture, if a new one was chosen. Gives false when
+       * something did not go, so the form can stay open.
+       */
+      saveReference: async ({ id, kind, url, why }: RefDraft, image?: Blob) => {
+        const input = { kind, url, why }
+        // a picture that cannot be read must not leave a reference with nothing in it
+        const pic = image ? await open(image) : null
+        if (image && !pic) return false
+        const before = data.references.find((r) => r.id === id)
+        const withPicture = async () => {
+          const fileId = pic && (await send(pic, "reference", id))
+          if (fileId)
+            setData((d) => ({ ...d, references: d.references.map((r) => (r.id === id ? { ...r, image: fileId } : r)) }))
+          return !!fileId
+        }
+        if (before) {
+          // one that exists changes only once its new picture is in
+          if (pic && !(await withPicture())) return false
+          return run(
+            (d) => ({ ...d, references: d.references.map((r) => (r.id === id ? { ...r, ...input } : r)) }),
+            () => api.saveReference(id, input)
+          )
+        }
+        const created = { id, ...input, image: null, createdAt: new Date().toISOString() }
+        if (!(await run((d) => ({ ...d, references: [...d.references, created] }), () => api.saveReference(id, input))))
+          return false
+        if (!pic || (await withPicture())) return true
+        // A new one with only a picture, and the picture did not go: take it away again.
+        if (!url)
+          await run(
+            (d) => ({ ...d, references: d.references.filter((r) => r.id !== id) }),
+            () => api.deleteReference(id)
+          )
+        return false
+      },
+      removeReference: (id: string) =>
+        run(
+          (d) => ({ ...d, references: d.references.filter((r) => r.id !== id) }),
+          () => api.deleteReference(id)
+        ),
+      setGoalCount: (count: GoalCount, value: number) =>
+        run(
+          (d) => ({ ...d, goal: { ...d.goal, [count]: value } }),
+          () => api.setGoalCount(count, value)
+        ),
+      startTimer: async (what: What) => {
+        const e: Entry = {
+          ...what,
+          id: crypto.randomUUID(),
+          start: new Date().toISOString(),
+          end: null,
+        }
+        await run(
+          // only one timer runs at a time
+          setEntries((list) => [
+            ...list.map((x) => (x.end ? x : { ...x, end: e.start })),
+            e,
+          ]),
+          () => api.startTimer(e.id, what, e.start)
+        )
+        // another device may have had its own idea of what was running
+        void sync()
+      },
+      stopTimer: async () => {
+        if (!running) return
+        const end = new Date().toISOString()
+        await run(onEntry(running.id, { end }), () =>
+          api.stopTimer(running.id, end)
+        )
+        void sync()
+      },
+      /** What the time was spent on; the times stay as they are. */
+      editEntry: (id: string, what: What) =>
+        run(onEntry(id, what), () => api.saveEntry(id, what, null)),
+      saveEntry: ({ id, start, end, ...what }: Entry) =>
+        run(
+          setEntries((list) => [
+            ...list.filter((x) => x.id !== id),
+            { id, start, end, ...what },
+          ]),
+          () => api.saveEntry(id, what, { start, end })
+        ),
+      removeEntry: (id: string) =>
+        run(
+          (d) => ({ ...d, entries: d.entries.filter((e) => e.id !== id) }),
+          () => api.deleteEntry(id)
+        ),
+      patch: (id: string, p: Patch) =>
+        run(
+          onTask(id, (t) => ({ ...t, ...p })),
+          () => api.updateTask(id, p)
+        ),
+      create: (draft: Draft) => {
+        const id = crypto.randomUUID()
+        const t: Task = {
+          ...draft,
+          id,
+          description: "",
+          deliverable: "",
+          links: [],
+          hours: null,
+          createdAt: new Date().toISOString(),
+          checks: [],
+          comments: 0,
+        }
+        void run(
+          (d) => ({ ...d, tasks: [...d.tasks, t] }),
+          () => api.createTask(id, draft)
+        )
+        return id
+      },
+      remove: (id: string) =>
+        run(
+          (d) => ({
+            ...d,
+            tasks: d.tasks.filter((t) => t.id !== id),
+            entries: d.entries.map((e) =>
+              e.taskId === id ? { ...e, taskId: null } : e
+            ),
+          }),
+          () => api.deleteTask(id)
+        ),
+      addCheck: (id: string, text: string) => {
+        const c = { id: crypto.randomUUID(), text, done: false }
+        void run(
+          onTask(id, (t) => ({ ...t, checks: [...t.checks, c] })),
+          () => api.addCheck(id, c.id, text)
+        )
+      },
+      toggleCheck: (id: string, checkId: string, done: boolean) =>
+        run(
+          onTask(id, (t) => ({
+            ...t,
+            checks: t.checks.map((c) =>
+              c.id === checkId ? { ...c, done } : c
+            ),
+          })),
+          () => api.setCheck(id, checkId, { done })
+        ),
+      removeCheck: (id: string, checkId: string) =>
+        run(
+          onTask(id, (t) => ({
+            ...t,
+            checks: t.checks.filter((c) => c.id !== checkId),
+          })),
+          () => api.deleteCheck(id, checkId)
+        ),
+      setComments: (id: string, comments: number) =>
+        setData(onTask(id, (t) => ({ ...t, comments }))),
+      saveOption: (kind: OptionKind, o: Option) =>
+        run(
+          (d) => {
+            const list = d[key[kind]]
+            return {
+              ...d,
+              [key[kind]]: list.some((x) => x.id === o.id)
+                ? list.map((x) => (x.id === o.id ? o : x))
+                : [...list, o],
+            }
+          },
+          () => api.saveOption(kind, o.id, { name: o.name, color: o.color })
+        ),
+      removeOption: (kind: OptionKind, id: string) =>
+        run(
+          (d) => ({
+            ...d,
+            [key[kind]]: d[key[kind]].filter((x) => x.id !== id),
+            tasks: d.tasks.map((t) =>
+              kind === "person" && t.personId === id
+                ? { ...t, personId: null }
+                : kind === "label" && t.labelId === id
+                  ? { ...t, labelId: null }
+                  : t
+            ),
+            entries: d.entries.map((e) =>
+              kind === "label" && e.labelId === id ? { ...e, labelId: null } : e
+            ),
+          }),
+          () => api.deleteOption(kind, id)
+        ),
+    }
+  }, [data, run, sync])
+}
+
+export type Page = "tasks" | "tracker" | "content" | "goal"
+type Ui = {
+  today: string
+  openTask: (id: string | null) => void
+  newTask: (draft?: Partial<Draft>) => void
+  goTo: (page: Page) => void
+}
+const Ctx = React.createContext<(ReturnType<typeof useStore> & Ui) | null>(null)
+
+export function PlannerProvider({
+  initial,
+  serverToday,
+  ui,
+  children,
+}: {
+  initial: PlannerData
+  serverToday: string
+  ui: Omit<Ui, "today">
+  children: React.ReactNode
+}) {
+  const store = useStore(initial)
+  const today = useToday(serverToday)
+  return <Ctx value={{ ...store, ...ui, today }}>{children}</Ctx>
+}
+
+export function usePlanner() {
+  const value = React.use(Ctx)
+  if (!value) throw new Error("usePlanner is used outside PlannerProvider")
+  return value
+}
+
+const onMinute = (cb: () => void) => {
+  const t = setInterval(cb, 60_000)
+  document.addEventListener("visibilitychange", cb)
+  return () => {
+    clearInterval(t)
+    document.removeEventListener("visibilitychange", cb)
+  }
+}
+const now = () => toIso(new Date())
+// The server's clock may be in another time zone, so the browser's date wins.
+function useToday(serverToday: string) {
+  return React.useSyncExternalStore(onMinute, now, () => serverToday)
+}
+
+const ORDER = { must: 0, should: 1, nice: 2 }
+export const byDate = (a: Task, b: Task) =>
+  (a.date ?? "9").localeCompare(b.date ?? "9") ||
+  ORDER[a.priority] - ORDER[b.priority] ||
+  a.createdAt.localeCompare(b.createdAt) ||
+  a.id.localeCompare(b.id)
+
+export const isLate = (t: Task, today: string) =>
+  t.status !== "done" && !!t.date && lastDay(t)! < today
