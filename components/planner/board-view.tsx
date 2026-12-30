@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils"
 
 export function BoardView() {
   return (
-    <div className="-mx-4 flex snap-x scroll-px-4 items-start gap-3 overflow-x-auto px-4 pb-2 md:-mx-px md:grid md:grid-cols-[repeat(4,minmax(168px,1fr))] md:px-px xl:gap-4">
+    <div className="-mx-4 flex snap-x scroll-px-4 items-start gap-3 overflow-x-auto px-4 pb-2 md:-mx-px md:grid md:h-full md:grid-cols-[repeat(4,minmax(168px,1fr))] md:grid-rows-[minmax(0,1fr)] md:items-stretch md:px-px xl:gap-4">
       {STATUSES.map((s) => (
         <Column key={s} status={s} />
       ))}
@@ -29,7 +29,7 @@ function Column({ status }: { status: Status }) {
       {...drop.props}
       aria-label={STATUS[status].name}
       className={cn(
-        "flex min-w-0 flex-col rounded-xl bg-muted max-md:w-[84vw] max-md:shrink-0 max-md:snap-start md:max-h-[calc(100dvh-10rem)]",
+        "flex min-w-0 flex-col rounded-xl bg-muted max-md:w-[84vw] max-md:shrink-0 max-md:snap-start",
         drop.over && "ring-2 ring-ring ring-inset"
       )}
     >

@@ -186,7 +186,11 @@ export function Planner({
                 setQuery("view", v === "calendar" ? null : v, "replaceState")
                 window.scrollTo(0, 0)
               }}
-              className="gap-0 px-4 pt-4 pb-28 md:px-8 md:pt-6 md:pb-16"
+              className={cn(
+                "gap-0 px-4 pt-4 pb-28 md:px-8 md:pt-6 md:pb-16",
+                // the board fills the screen, so a card can be dropped anywhere in a column
+                view === "board" && "md:h-dvh md:min-h-96 md:pb-4"
+              )}
             >
               <header className="flex items-center gap-1">
                 <SidebarTrigger className="-ml-1.5 md:hidden" />
@@ -221,7 +225,7 @@ export function Planner({
               <TabsContent value="list">
                 <ListView />
               </TabsContent>
-              <TabsContent value="board">
+              <TabsContent value="board" className="md:min-h-0">
                 <BoardView />
               </TabsContent>
               <TabsContent value="calendar">
