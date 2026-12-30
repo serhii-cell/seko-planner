@@ -192,7 +192,7 @@ export function Planner({
               value={view}
               onValueChange={(v: View) => {
                 setView(v)
-                setQuery("view", v === "calendar" ? null : v, "replaceState")
+                setQuery("view", v === "board" ? null : v, "replaceState")
                 window.scrollTo(0, 0)
               }}
               className={cn(
@@ -209,17 +209,17 @@ export function Planner({
               </header>
               <div className="mt-3 mb-4 flex items-center justify-between gap-4 md:mt-4 md:mb-5">
                 <TabsList className="max-md:h-10! max-md:w-full">
-                  <TabsTrigger value="calendar" className="px-2.5">
-                    <CalendarIcon />
-                    Календар
+                  <TabsTrigger value="board" className="px-2.5">
+                    <SquareKanbanIcon />
+                    Дошка
                   </TabsTrigger>
                   <TabsTrigger value="list" className="px-2.5">
                     <ListIcon />
                     Список
                   </TabsTrigger>
-                  <TabsTrigger value="board" className="px-2.5">
-                    <SquareKanbanIcon />
-                    Дошка
+                  <TabsTrigger value="calendar" className="px-2.5">
+                    <CalendarIcon />
+                    Календар
                   </TabsTrigger>
                 </TabsList>
                 <Button

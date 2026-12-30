@@ -15,8 +15,8 @@ export default async function Page({ searchParams }: Props) {
   const me = await requireMember()
   const params = await searchParams
   const { view, task, page, client } = params
-  // the calendar is the first view: it opens when the address names no other
-  const start: View = view === "board" || view === "list" ? view : "calendar"
+  // the board is the first view: it opens when the address names no other
+  const start: View = view === "list" || view === "calendar" ? view : "board"
   const data = await loadPlanner(me)
   const content = contentStart((key) => {
     const v = params[key]
