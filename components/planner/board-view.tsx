@@ -21,9 +21,9 @@ export function BoardView() {
 }
 
 function Column({ status }: { status: Status }) {
-  const { data, patch, newTask } = usePlanner()
+  const { shown, patch, newTask } = usePlanner()
   const drop = useDrop((id) => patch(id, { status }))
-  const tasks = data.tasks.filter((t) => t.status === status).sort(byDate)
+  const tasks = shown.filter((t) => t.status === status).sort(byDate)
   return (
     <section
       {...drop.props}

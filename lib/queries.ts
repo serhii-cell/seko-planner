@@ -1,11 +1,14 @@
 import "server-only"
 
-import { and, asc, count, desc, eq, isNotNull, sql } from "drizzle-orm"
+import { and, asc, count, desc, eq, getTableColumns, isNotNull, sql } from "drizzle-orm"
 
 import type { Member } from "@/lib/access"
 import { db } from "@/lib/db"
 import * as s from "@/lib/db/schema"
 import type { FeedItem, PlannerData } from "@/lib/types"
+
+/** As in their Google account; needs `user` joined by email. */
+export const personName = sql<string>`coalesce(${s.user.name}, ${s.person.name})`
 
 export async function loadPlanner(m: Member): Promise<PlannerData> {
   const ws = m.workspaceId
@@ -17,7 +20,12 @@ export async function loadPlanner(m: Member): Promise<PlannerData> {
         events: { where: eq(s.event.kind, "comment"), columns: { id: true } },
       },
     }),
-    db().select().from(s.person).where(eq(s.person.workspaceId, ws)).orderBy(asc(s.person.sort)),
+    db()
+      .select({ ...getTableColumns(s.person), name: personName, image: s.user.image })
+      .from(s.person)
+      .leftJoin(s.user, eq(sql`lower(${s.user.email})`, s.person.email))
+      .where(eq(s.person.workspaceId, ws))
+      .orderBy(asc(s.person.sort)),
     db().select().from(s.label).where(eq(s.label.workspaceId, ws)).orderBy(asc(s.label.sort)),
     db().select().from(s.week).where(eq(s.week.workspaceId, ws)).orderBy(asc(s.week.startsOn)),
     db()
@@ -97,7 +105,7 @@ export async function loadPlanner(m: Member): Promise<PlannerData> {
       checks: t.checks.map(({ id, text, done }) => ({ id, text, done })),
       comments: t.events.length,
     })),
-    people: people.map(option),
+    people: people.map((p) => ({ ...option(p), email: p.email, image: p.image })),
     labels: labels.map(option),
     weeks: weeks.map(({ startsOn, title }) => ({ startsOn, title })),
     goal: workspace.goal,

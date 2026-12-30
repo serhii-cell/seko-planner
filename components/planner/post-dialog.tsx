@@ -4,7 +4,7 @@ import { CopyIcon, ImagePlusIcon, Trash2Icon, XIcon } from "lucide-react"
 import * as React from "react"
 import { toast } from "sonner"
 
-import { Dot, PersonAvatar, RichText } from "@/components/planner/bits"
+import { AuthorAvatar, Dot, RichText } from "@/components/planner/bits"
 import { BlogText } from "@/components/planner/blog-editor"
 import { DateField, Field } from "@/components/planner/fields"
 import { ChannelTag } from "@/components/planner/posts-views"
@@ -373,7 +373,7 @@ function Comments({ post }: { post: Post }) {
         {list?.map((c) => (
           <div key={c.id} className="group/comment flex flex-col gap-1">
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <PersonAvatar person={{ id: "", name: c.authorName, color: "#737373" }} />
+              <AuthorAvatar name={c.authorName} />
               <span className="font-medium text-foreground">{c.authorName}</span>
               {ago(c.createdAt)}
               {c.mine && (

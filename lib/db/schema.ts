@@ -123,7 +123,7 @@ export const member = pgTable(
   (t) => [primaryKey({ columns: [t.workspaceId, t.email] })]
 )
 
-/** People a task can be given to. Not the same as members: they need no login. */
+/** People a task can be given to. Their name and photo come from their Google account. */
 export const person = pgTable(
   "person",
   {
@@ -131,11 +131,14 @@ export const person = pgTable(
     workspaceId: text("workspace_id")
       .notNull()
       .references(() => workspace.id, { onDelete: "cascade" }),
+    /** The member this is, always lower case. */
+    email: text("email"),
+    /** Shown until they have signed in once. */
     name: text("name").notNull(),
     color: text("color").notNull(),
     sort: integer("sort").notNull().default(0),
   },
-  (t) => [index("person_workspace").on(t.workspaceId)]
+  (t) => [index("person_workspace").on(t.workspaceId), uniqueIndex("person_email").on(t.workspaceId, t.email)]
 )
 
 /** «Напрям» */

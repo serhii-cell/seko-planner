@@ -14,7 +14,7 @@ import type { Task } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 export function CalendarView() {
-  const { data, today } = usePlanner()
+  const { data, shown, today } = usePlanner()
   const [month, setMonth] = React.useState(today.slice(0, 7))
   const [day, setDay] = React.useState<string | null>(null)
 
@@ -30,7 +30,7 @@ export function CalendarView() {
 
   const weeks = Array.from({ length: days.length / 7 }, (_, i) => days.slice(i * 7, i * 7 + 7))
 
-  const tasks = [...data.tasks].sort(byDate)
+  const tasks = [...shown].sort(byDate)
   // The phone's list names a long task where it starts and again under today.
   const listed = days
     .filter((d) => d.startsWith(month))

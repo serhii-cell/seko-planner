@@ -4,6 +4,8 @@ export type Status = (typeof STATUSES)[number]
 export type Priority = (typeof PRIORITIES)[number]
 
 export type Option = { id: string; name: string; color: string }
+/** Someone a task can be given to, as in their Google account. */
+export type Person = Option & { email: string | null; image: string | null }
 export type Check = { id: string; text: string; done: boolean }
 export type Task = {
   id: string
@@ -260,7 +262,7 @@ export type GoalCount = (typeof GOAL_COUNTS)[number]
 export type Week = { startsOn: string; title: string }
 export type PlannerData = {
   tasks: Task[]
-  people: Option[]
+  people: Person[]
   labels: Option[]
   weeks: Week[]
   entries: Entry[]

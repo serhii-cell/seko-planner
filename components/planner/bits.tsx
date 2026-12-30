@@ -7,7 +7,7 @@ import { usePlanner } from "@/components/planner/store"
 import { Button } from "@/components/ui/button"
 import { copy } from "@/lib/copy"
 import { duration } from "@/lib/format"
-import { STATUS, type Option, type Task } from "@/lib/types"
+import { STATUS, type Option, type Person, type Task } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { sumOf } from "@/lib/worklog"
 
@@ -17,20 +17,41 @@ export function Dot({ color, className }: { color: string | undefined; className
   return <span aria-hidden style={cssColor(color)} className={cn("size-2 shrink-0 rounded-full bg-(--c)", className)} />
 }
 
-export function PersonAvatar({ person, className }: { person: Option | undefined; className?: string }) {
+type Face = Pick<Option, "name" | "color"> & Partial<Pick<Person, "image">>
+
+/** Their Google photo, over the first letter of their name in case it does not load. */
+export function PersonAvatar({ person, className }: { person: Face | undefined; className?: string }) {
   if (!person) return null
   return (
     <span
       title={person.name}
       style={cssColor(person.color)}
       className={cn(
-        "inline-grid size-5 shrink-0 place-items-center rounded-full bg-[color-mix(in_oklab,var(--c)_18%,var(--card))] text-[11px] leading-none font-medium text-[color-mix(in_oklab,var(--c)_58%,var(--foreground))]",
+        "relative inline-grid size-5 shrink-0 place-items-center overflow-hidden rounded-full bg-[color-mix(in_oklab,var(--c)_18%,var(--card))] text-[11px] leading-none font-medium text-[color-mix(in_oklab,var(--c)_58%,var(--foreground))]",
         className
       )}
     >
       {person.name.slice(0, 1).toUpperCase()}
+      {person.image && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          key={person.image}
+          src={person.image}
+          alt=""
+          referrerPolicy="no-referrer"
+          draggable={false}
+          className="absolute inset-0 size-full object-cover"
+          onError={(e) => (e.currentTarget.hidden = true)}
+        />
+      )}
     </span>
   )
+}
+
+/** Whoever wrote a comment; they may no longer be here. */
+export function AuthorAvatar({ name }: { name: string }) {
+  const { data } = usePlanner()
+  return <PersonAvatar person={data.people.find((p) => p.name === name) ?? { name, color: "#737373" }} />
 }
 
 /** The circle in front of a task: one click finishes it. */

@@ -4,7 +4,7 @@ import { CheckIcon, CopyIcon, ExternalLinkIcon, Trash2Icon, XIcon } from "lucide
 import * as React from "react"
 import { toast } from "sonner"
 
-import { Dot, Linked, PersonAvatar, RichText } from "@/components/planner/bits"
+import { AuthorAvatar, Dot, Linked, RichText } from "@/components/planner/bits"
 import { useMoveClient } from "@/components/planner/client-move"
 import { usePlanner } from "@/components/planner/store"
 import { useSavedText } from "@/components/planner/use-saved-text"
@@ -479,7 +479,7 @@ function Feed({
           f.kind === "comment" ? (
             <div key={f.id} className="group/comment flex flex-col gap-1">
               <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                <PersonAvatar person={{ id: "", name: f.authorName, color: "#737373" }} />
+                <AuthorAvatar name={f.authorName} />
                 <span className="font-medium text-foreground">{f.authorName}</span>
                 {ago(f.createdAt)}
                 {f.mine && (

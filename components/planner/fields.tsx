@@ -5,7 +5,7 @@ import * as React from "react"
 import { uk } from "react-day-picker/locale"
 
 import { cssColor, Dot, PersonAvatar } from "@/components/planner/bits"
-import { usePlanner, type OptionKind } from "@/components/planner/store"
+import { usePlanner } from "@/components/planner/store"
 import { Button } from "@/components/ui/button"
 import { Calendar } from "@/components/ui/calendar"
 import { Input } from "@/components/ui/input"
@@ -13,7 +13,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { startOn, type Days } from "@/lib/days"
 import { addDays, fromIso, shortDate, toIso } from "@/lib/format"
-import { COLORS, PRIORITIES, PRIORITY, STATUS, STATUSES, type Option, type Priority, type Status } from "@/lib/types"
+import { COLORS, PRIORITIES, PRIORITY, STATUS, STATUSES, type Option, type Person, type Priority, type Status } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 export function StatusSelect({
@@ -157,28 +157,43 @@ export function DaysFields({ value, onChange }: { value: Days; onChange: (v: Day
   )
 }
 
-const TEXT = {
-  person: { label: "Виконавець", none: "Без виконавця", add: "Додати людину", placeholder: "Імʼя" },
-  label: { label: "Напрям", none: "Без напряму", add: "Додати напрям", placeholder: "Назва" },
+/** Who does the task. There is always someone, so it cannot be cleared. */
+export function PersonSelect({ value, onChange }: { value: string | null; onChange: (v: string) => void }) {
+  const { data } = usePlanner()
+  const item = (p: Person) => (
+    <span className="flex min-w-0 items-center gap-2">
+      <PersonAvatar person={p} />
+      <span className="truncate">{p.name}</span>
+    </span>
+  )
+  return (
+    <Select value={value || null} onValueChange={(v) => v && onChange(v)}>
+      <SelectTrigger aria-label="Виконавець" className="w-full">
+        <SelectValue>
+          {(v: string | null) => {
+            const p = data.people.find((p) => p.id === v)
+            return p ? item(p) : <span className="text-muted-foreground">Вибери виконавця</span>
+          }}
+        </SelectValue>
+      </SelectTrigger>
+      <SelectContent align="start" alignItemWithTrigger={false}>
+        {data.people.map((p) => (
+          <SelectItem key={p.id} value={p.id}>
+            {item(p)}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
 }
 
-/** Pick a person or a direction, and edit that list in place. */
-export function OptionField({
-  kind,
-  value,
-  onChange,
-}: {
-  kind: OptionKind
-  value: string | null
-  onChange: (v: string | null) => void
-}) {
-  const { data, saveOption, removeOption } = usePlanner()
+/** Pick a direction, and edit the list of them in place. */
+export function LabelField({ value, onChange }: { value: string | null; onChange: (v: string | null) => void }) {
+  const { data, saveLabel, removeLabel } = usePlanner()
   const [open, setOpen] = React.useState(false)
   const [editing, setEditing] = React.useState<Option | null>(null)
-  const options = kind === "person" ? data.people : data.labels
+  const options = data.labels
   const current = options.find((o) => o.id === value)
-  const t = TEXT[kind]
-  const mark = (o: Option) => (kind === "person" ? <PersonAvatar person={o} /> : <Dot color={o.color} />)
   const isNew = !!editing && !options.some((o) => o.id === editing.id)
 
   return (
@@ -189,15 +204,15 @@ export function OptionField({
         setEditing(null)
       }}
     >
-      <PopoverTrigger render={<Button variant="outline" aria-label={t.label} className={trigger} />}>
+      <PopoverTrigger render={<Button variant="outline" aria-label="Напрям" className={trigger} />}>
         <span className="flex min-w-0 items-center gap-2">
           {current ? (
             <>
-              {mark(current)}
+              <Dot color={current.color} />
               <span className="truncate">{current.name}</span>
             </>
           ) : (
-            <span className="text-muted-foreground">{t.none}</span>
+            <span className="text-muted-foreground">Без напряму</span>
           )}
         </span>
         <ChevronDownIcon className="text-muted-foreground" />
@@ -210,7 +225,7 @@ export function OptionField({
               e.preventDefault()
               const name = editing.name.trim()
               if (!name) return
-              void saveOption(kind, { ...editing, name })
+              void saveLabel({ ...editing, name })
               if (isNew) {
                 onChange(editing.id)
                 setOpen(false)
@@ -222,8 +237,8 @@ export function OptionField({
               autoFocus
               value={editing.name}
               maxLength={60}
-              placeholder={t.placeholder}
-              aria-label={t.placeholder}
+              placeholder="Назва"
+              aria-label="Назва"
               onChange={(e) => setEditing({ ...editing, name: e.target.value })}
             />
             <div className="flex justify-between">
@@ -247,7 +262,7 @@ export function OptionField({
                   size="icon"
                   aria-label={`Видалити ${editing.name}`}
                   onClick={() => {
-                    void removeOption(kind, editing.id)
+                    void removeLabel(editing.id)
                     setEditing(null)
                   }}
                 >
@@ -275,7 +290,7 @@ export function OptionField({
                       setOpen(false)
                     }}
                   >
-                    {mark(o)}
+                    <Dot color={o.color} />
                     <span className="flex-1 truncate">{o.name}</span>
                     {o.id === value && <CheckIcon className="size-4" />}
                   </button>
@@ -302,7 +317,7 @@ export function OptionField({
               }
             >
               <PlusIcon className="size-4" />
-              {t.add}
+              Додати напрям
             </button>
           </>
         )}

@@ -4,8 +4,8 @@ import { ArrowDownUpIcon, ClockPlusIcon, ExternalLinkIcon, Trash2Icon, XIcon } f
 import * as React from "react"
 import { toast } from "sonner"
 
-import { PersonAvatar, RichText } from "@/components/planner/bits"
-import { DaysFields, Field, OptionField, PrioritySelect, StatusSelect } from "@/components/planner/fields"
+import { AuthorAvatar, RichText } from "@/components/planner/bits"
+import { DaysFields, Field, LabelField, PersonSelect, PrioritySelect, StatusSelect } from "@/components/planner/fields"
 import { LogDialog, LogItem, spell, TaskTime, type LogTarget } from "@/components/planner/time-log"
 import { usePlanner } from "@/components/planner/store"
 import {
@@ -115,14 +115,14 @@ function Details({ task, onLog }: { task: Task; onLog: () => void }) {
       />
       <div className="grid grid-cols-2 gap-x-3 gap-y-4 lg:grid-cols-12 lg:*:col-span-4">
         <Field label="Виконавець" className="max-lg:col-span-2">
-          <OptionField kind="person" value={task.personId} onChange={(personId) => set({ personId })} />
+          <PersonSelect value={task.personId} onChange={(personId) => set({ personId })} />
         </Field>
         <DaysFields value={task} onChange={set} />
         <Field label="Пріоритет" className="lg:col-span-3!">
           <PrioritySelect value={task.priority} onChange={(priority) => set({ priority })} />
         </Field>
         <Field label="Напрям">
-          <OptionField kind="label" value={task.labelId} onChange={(labelId) => set({ labelId })} />
+          <LabelField value={task.labelId} onChange={(labelId) => set({ labelId })} />
         </Field>
         <Field label="Оцінка часу" className="lg:col-span-5!">
           <Estimate task={task} onSave={(hours) => set({ hours })} />
@@ -426,7 +426,7 @@ function Activity({ task, onLog }: { task: Task; onLog: (target: LogTarget) => v
           ) : f.kind === "comment" ? (
             <div key={f.id} className="group/comment flex flex-col gap-1">
               <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                <PersonAvatar person={{ id: "", name: f.authorName, color: "#737373" }} />
+                <AuthorAvatar name={f.authorName} />
                 <span className="font-medium text-foreground">{f.authorName}</span>
                 {ago(f.createdAt)}
                 {f.mine && (

@@ -63,6 +63,9 @@ async function main() {
 
   const isNew = (await db.insert(s.workspace).values({ id: WS, name: "Робота" }).onConflictDoNothing().returning()).length > 0
   await db.insert(s.member).values({ workspaceId: WS, email, role: "owner" }).onConflictDoNothing()
+  // the owner can be given tasks; their name and photo come with the first sign-in
+  const owner = { id: crypto.randomUUID(), workspaceId: WS, email, name: email.split("@")[0], color: PEOPLE[0][1] }
+  if (!isNew || !existsSync("import/roadmap.json")) await db.insert(s.person).values(owner).onConflictDoNothing()
   if (!isNew || !existsSync("import/roadmap.json")) return console.log("Access:", email, "· nothing imported")
 
   const plan = JSON.parse(readFileSync("import/roadmap.json", "utf8")) as { weeks: { week_start: string; title: string; tasks: PlanTask[] }[] }
@@ -72,7 +75,7 @@ async function main() {
     ...Object.entries(live).flatMap(([id, t]) => (t.custom ? [{ id, ...t } as PlanTask] : [])),
   ]
 
-  await db.insert(s.person).values(PEOPLE.map(([name, color], sort) => ({ id: crypto.randomUUID(), workspaceId: WS, name, color, sort })))
+  await db.insert(s.person).values(PEOPLE.map(([name, color], sort) => ({ id: crypto.randomUUID(), workspaceId: WS, name, color, sort, email: sort ? null : email })))
   await db.insert(s.label).values(Object.values(LABELS).map(([name, color], sort) => ({ id: crypto.randomUUID(), workspaceId: WS, name, color, sort })))
   await db.insert(s.week).values(plan.weeks.map((w) => ({ workspaceId: WS, startsOn: w.week_start, title: w.title })))
   const people = new Map((await db.select().from(s.person)).map((p) => [p.name, p.id]))

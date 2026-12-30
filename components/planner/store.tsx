@@ -43,13 +43,12 @@ export type Draft = {
   priority: Priority
   date: string | null
   endDate: string | null
-  personId: string | null
+  personId: string
   labelId: string | null
 }
 export type Patch = Partial<
   Draft & { description: string; hours: number | null }
 >
-export type OptionKind = "person" | "label"
 
 function useStore(initial: PlannerData, me: Me) {
   const [data, setData] = React.useState(initial)
@@ -129,7 +128,6 @@ function useStore(initial: PlannerData, me: Me) {
       ...d,
       tasks: d.tasks.map((t) => (t.id === id ? f(t) : t)),
     })
-    const key = { person: "people", label: "labels" } as const
 
     const onPost = (id: string, f: (p: Post) => Post) => (d: PlannerData) => ({
       ...d,
@@ -446,36 +444,25 @@ function useStore(initial: PlannerData, me: Me) {
         ),
       setComments: (id: string, comments: number) =>
         setData(onTask(id, (t) => ({ ...t, comments }))),
-      saveOption: (kind: OptionKind, o: Option) =>
-        run(
-          (d) => {
-            const list = d[key[kind]]
-            return {
-              ...d,
-              [key[kind]]: list.some((x) => x.id === o.id)
-                ? list.map((x) => (x.id === o.id ? o : x))
-                : [...list, o],
-            }
-          },
-          () => api.saveOption(kind, o.id, { name: o.name, color: o.color })
-        ),
-      removeOption: (kind: OptionKind, id: string) =>
+      saveLabel: (o: Option) =>
         run(
           (d) => ({
             ...d,
-            [key[kind]]: d[key[kind]].filter((x) => x.id !== id),
-            tasks: d.tasks.map((t) =>
-              kind === "person" && t.personId === id
-                ? { ...t, personId: null }
-                : kind === "label" && t.labelId === id
-                  ? { ...t, labelId: null }
-                  : t
-            ),
-            entries: d.entries.map((e) =>
-              kind === "label" && e.labelId === id ? { ...e, labelId: null } : e
-            ),
+            labels: d.labels.some((x) => x.id === o.id)
+              ? d.labels.map((x) => (x.id === o.id ? o : x))
+              : [...d.labels, o],
           }),
-          () => api.deleteOption(kind, id)
+          () => api.saveLabel(o.id, { name: o.name, color: o.color })
+        ),
+      removeLabel: (id: string) =>
+        run(
+          (d) => ({
+            ...d,
+            labels: d.labels.filter((x) => x.id !== id),
+            tasks: d.tasks.map((t) => (t.labelId === id ? { ...t, labelId: null } : t)),
+            entries: d.entries.map((e) => (e.labelId === id ? { ...e, labelId: null } : e)),
+          }),
+          () => api.deleteLabel(id)
         ),
     }
   }, [data, run, me])
@@ -490,8 +477,19 @@ type Ui = {
   newTask: (draft?: Partial<Draft>) => void
   logTime: (target: LogTarget) => void
   goTo: (page: Page) => void
+  /** Whose tasks «Задачі» shows, by person id; everyone's when empty. */
+  who: string[]
+  setWho: (ids: string[]) => void
 }
-const Ctx = React.createContext<(ReturnType<typeof useStore> & Ui) | null>(null)
+type Shown = {
+  /** The signed-in person, as tasks know them */
+  myId: string | undefined
+  /** The tasks of those picked in the filter */
+  shown: Task[]
+  /** Who gets a new task until someone else is picked */
+  newTaskFor: string
+}
+const Ctx = React.createContext<(ReturnType<typeof useStore> & Ui & Shown) | null>(null)
 
 export function PlannerProvider({
   initial,
@@ -508,7 +506,16 @@ export function PlannerProvider({
 }) {
   const store = useStore(initial, me)
   const today = useToday(serverToday)
-  return <Ctx value={{ ...store, ...ui, today }}>{children}</Ctx>
+  const { tasks, people } = store.data
+  const { who } = ui
+  const shown = React.useMemo(
+    () => (who.length ? tasks.filter((t) => t.personId && who.includes(t.personId)) : tasks),
+    [tasks, who]
+  )
+  const myId = people.find((p) => p.email === me.email)?.id
+  // a new task should not vanish behind the filter
+  const newTaskFor = (who.length && !(myId && who.includes(myId)) ? who[0] : myId) ?? ""
+  return <Ctx value={{ ...store, ...ui, today, myId, shown, newTaskFor }}>{children}</Ctx>
 }
 
 export function usePlanner() {

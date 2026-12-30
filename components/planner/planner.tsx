@@ -20,6 +20,7 @@ import {
 } from "lucide-react"
 import * as React from "react"
 
+import { AssigneeFilter } from "@/components/planner/assignee-filter"
 import { Dot } from "@/components/planner/bits"
 import { BoardView } from "@/components/planner/board-view"
 import { CalendarView } from "@/components/planner/calendar-view"
@@ -97,6 +98,7 @@ export function Planner({
   page: startPage,
   task: startTask,
   client,
+  assignee,
   dark,
   workspace,
   user,
@@ -111,6 +113,8 @@ export function Planner({
   page: Page
   task: string | null
   client: string | null
+  /** Whose tasks to show, by person id */
+  assignee: string[]
   dark: boolean
   workspace: string
   user: User
@@ -119,6 +123,7 @@ export function Planner({
   const [page, setPage] = React.useState<Page>(startPage)
   const [contentTab, setContentTab] = React.useState<ContentTab>(content.tab)
   const [taskId, setTaskId] = React.useState<string | null>(startTask)
+  const [who, setWho] = React.useState(assignee)
   const [draft, setDraft] = React.useState<Partial<Draft> | null>(null)
   const [log, setLog] = React.useState<LogTarget | null>(null)
   const [claude, setClaude] = React.useState(false)
@@ -150,6 +155,10 @@ export function Planner({
       },
       newTask: (d?: Partial<Draft>) => setDraft(d ?? {}),
       logTime: setLog,
+      setWho: (ids: string[]) => {
+        setWho(ids)
+        setQuery("assignee", ids.join(",") || null, "replaceState")
+      },
       goTo: (p: Page) => {
         setPage(p)
         setQuery("page", p === "tasks" ? null : p, "replaceState")
@@ -167,7 +176,7 @@ export function Planner({
   )
 
   return (
-    <PlannerProvider initial={data} serverToday={today} me={user} ui={ui}>
+    <PlannerProvider initial={data} serverToday={today} me={user} ui={{ ...ui, who }}>
       <SidebarProvider>
         <AppSidebar
           workspace={workspace}
@@ -207,7 +216,7 @@ export function Planner({
                   Задачі
                 </h1>
               </header>
-              <div className="mt-3 mb-4 flex items-center justify-between gap-4 md:mt-4 md:mb-5">
+              <div className="mt-3 mb-4 flex flex-wrap items-center gap-x-4 gap-y-3 md:mt-4 md:mb-5">
                 <TabsList className="max-md:h-10! max-md:w-full">
                   <TabsTrigger value="board" className="px-2.5">
                     <SquareKanbanIcon />
@@ -222,9 +231,10 @@ export function Planner({
                     Календар
                   </TabsTrigger>
                 </TabsList>
+                <AssigneeFilter />
                 <Button
                   onClick={() => setDraft({})}
-                  className="max-md:fixed max-md:right-4 max-md:bottom-[calc(1rem+env(safe-area-inset-bottom))] max-md:z-20 max-md:h-11 max-md:px-4 max-md:shadow-lg"
+                  className="md:ml-auto max-md:fixed max-md:right-4 max-md:bottom-[calc(1rem+env(safe-area-inset-bottom))] max-md:z-20 max-md:h-11 max-md:px-4 max-md:shadow-lg"
                 >
                   <PlusIcon />
                   Нова задача

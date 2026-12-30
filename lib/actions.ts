@@ -11,7 +11,7 @@ import { db } from "@/lib/db"
 import * as s from "@/lib/db/schema"
 import { loadFeed, loadPlanner } from "@/lib/queries"
 import * as tasks from "@/lib/tasks"
-import { id, kindOf, ownTask, tables } from "@/lib/tasks"
+import { id, ownTask } from "@/lib/tasks"
 import {
   GOAL_COUNTS,
   type BaseField,
@@ -40,7 +40,7 @@ export async function getFeed(taskId: string) {
   return loadFeed(m, taskId)
 }
 
-export async function createTask(taskId: string, input: tasks.TaskInput) {
+export async function createTask(taskId: string, input: tasks.NewTask) {
   return tasks.createTask(await me(), taskId, input)
 }
 
@@ -102,13 +102,12 @@ export async function deleteComment(taskId: string, commentId: string) {
   return loadFeed(m, row.id)
 }
 
-export async function saveOption(
-  kind: "person" | "label",
-  optionId: string,
+export async function saveLabel(
+  labelId: string,
   input: { name: string; color: string }
 ) {
   const m = await me()
-  const t = tables[kindOf.parse(kind)]
+  const t = s.label
   const data = z
     .object({
       name: z.string().trim().min(1).max(60),
@@ -116,7 +115,7 @@ export async function saveOption(
     })
     .parse(input)
   const own = and(
-    eq(t.id, id.parse(optionId)),
+    eq(t.id, id.parse(labelId)),
     eq(t.workspaceId, m.workspaceId)
   )
   const updated = await db()
@@ -129,18 +128,17 @@ export async function saveOption(
       .insert(t)
       .values({
         ...data,
-        id: z.uuid().parse(optionId),
+        id: z.uuid().parse(labelId),
         workspaceId: m.workspaceId,
         sort: 1000,
       })
 }
 
-export async function deleteOption(kind: "person" | "label", optionId: string) {
+export async function deleteLabel(labelId: string) {
   const m = await me()
-  const t = tables[kindOf.parse(kind)]
   await db()
-    .delete(t)
-    .where(and(eq(t.id, id.parse(optionId)), eq(t.workspaceId, m.workspaceId)))
+    .delete(s.label)
+    .where(and(eq(s.label.id, id.parse(labelId)), eq(s.label.workspaceId, m.workspaceId)))
 }
 
 const entry = z

@@ -7,7 +7,7 @@ import type { Member } from "@/lib/access"
 import { db } from "@/lib/db"
 import * as s from "@/lib/db/schema"
 import { moveTo, type Days } from "@/lib/days"
-import { loadFeed } from "@/lib/queries"
+import { loadFeed, personName } from "@/lib/queries"
 import { PRIORITIES, STATUSES } from "@/lib/types"
 
 // Changing tasks, for someone already identified: by the app (lib/actions.ts) or
@@ -26,12 +26,15 @@ export const fields = z
     date: isoDate.nullable(),
     endDate: isoDate.nullable(),
     hours: z.number().min(0).max(999).nullable(),
-    personId: id.nullable(),
+    // always someone: a task without an assignee is nobody's
+    personId: id,
     labelId: id.nullable(),
   })
   .partial()
   .strict()
 export type TaskInput = z.input<typeof fields>
+const newTask = fields.required({ title: true, personId: true })
+export type NewTask = z.input<typeof newTask>
 
 const days = z
   .object({ date: isoDate.nullable(), endDate: isoDate.nullable() })
@@ -54,22 +57,24 @@ export async function ownTask(m: Member, taskId: string) {
   return row
 }
 
-export const tables = { person: s.person, label: s.label } as const
-export const kindOf = z.enum(["person", "label"])
-
-async function optionName(
-  m: Member,
-  kind: "person" | "label",
-  optionId: string | null | undefined
-) {
-  if (!optionId) return ""
-  const t = tables[kind]
+/** The person's name; fails when there is no such person here. */
+async function personNameOf(m: Member, personId: string) {
   const [row] = await db()
-    .select({ name: t.name })
-    .from(t)
-    .where(and(eq(t.id, optionId), eq(t.workspaceId, m.workspaceId)))
+    .select({ name: personName })
+    .from(s.person)
+    .leftJoin(s.user, eq(sql`lower(${s.user.email})`, s.person.email))
+    .where(and(eq(s.person.id, personId), eq(s.person.workspaceId, m.workspaceId)))
   if (!row) throw new Error("Not found")
   return row.name
+}
+
+async function checkLabel(m: Member, labelId: string | null | undefined) {
+  if (!labelId) return
+  const [row] = await db()
+    .select({ id: s.label.id })
+    .from(s.label)
+    .where(and(eq(s.label.id, labelId), eq(s.label.workspaceId, m.workspaceId)))
+  if (!row) throw new Error("Not found")
 }
 
 async function log(
@@ -90,10 +95,10 @@ async function log(
   })
 }
 
-export async function createTask(m: Member, taskId: string, input: TaskInput) {
-  const data = fields.required({ title: true }).parse(input)
-  await optionName(m, "person", data.personId)
-  await optionName(m, "label", data.labelId)
+export async function createTask(m: Member, taskId: string, input: NewTask) {
+  const data = newTask.parse(input)
+  await personNameOf(m, data.personId)
+  await checkLabel(m, data.labelId)
   await db()
     .insert(s.task)
     .values({
@@ -124,8 +129,8 @@ export async function updateTask(m: Member, taskId: string, input: TaskInput) {
     data.date !== undefined || data.endDate !== undefined
       ? days.parse(newDays(old, data))
       : null
-  const person = await optionName(m, "person", data.personId)
-  await optionName(m, "label", data.labelId)
+  const person = data.personId ? await personNameOf(m, data.personId) : ""
+  await checkLabel(m, data.labelId)
   await db()
     .update(s.task)
     .set({
@@ -144,13 +149,13 @@ export async function updateTask(m: Member, taskId: string, input: TaskInput) {
     await log(m, old.id, "priority", data.priority, old.priority)
   if (when && (when.date !== old.date || when.endDate !== old.endDate))
     await log(m, old.id, "date", daysText(when), daysText(old))
-  if (data.personId !== undefined && data.personId !== old.personId)
+  if (data.personId && data.personId !== old.personId)
     await log(
       m,
       old.id,
       "person",
       person,
-      await optionName(m, "person", old.personId)
+      old.personId ? await personNameOf(m, old.personId) : ""
     )
 }
 

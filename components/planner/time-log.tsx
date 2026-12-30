@@ -64,16 +64,16 @@ export function useEntryTask() {
 }
 
 /** The same colour for the same person everywhere: their own, if the plan has them. */
-export function AuthorAvatar({ entry }: { entry: Entry }) {
+export function EntryAvatar({ entry }: { entry: Entry }) {
   const { data } = usePlanner()
-  const same = data.people.find((p) => p.name === entry.authorName)
+  const same = data.people.find((p) => p.email === entry.email)
   const n = [...entry.email].reduce((sum, c) => sum + c.charCodeAt(0), 0)
   return (
     <PersonAvatar
       person={{
-        id: entry.email,
         name: entry.authorName,
         color: same?.color ?? COLORS[n % COLORS.length],
+        image: same?.image,
       }}
     />
   )
@@ -411,7 +411,7 @@ export function LogItem({
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
-        <AuthorAvatar entry={e} />
+        <EntryAvatar entry={e} />
         <span className="font-medium text-foreground">{e.authorName}</span>
         <span className="font-medium text-foreground tabular-nums">
           {spell(minutesOf(e))}

@@ -249,13 +249,13 @@ export function plannerServer(m: Member, timeZone: string, site: string) {
   /** Names into ids; only what Claude actually sent. */
   const ids = (
     d: PlannerData,
-    input: { label?: string | null; person?: string | null }
+    input: { label?: string | null; person?: string }
   ) => ({
     ...(input.label !== undefined && {
       labelId: input.label && find(d.labels, input.label, "label"),
     }),
     ...(input.person !== undefined && {
-      personId: input.person && find(d.people, input.person, "person"),
+      personId: find(d.people, input.person, "person"),
     }),
   })
 
@@ -333,7 +333,7 @@ export function plannerServer(m: Member, timeZone: string, site: string) {
         .describe("Day the task is planned for, or the first of several"),
       end_date: day.optional().describe(`${endDate}. Needs \`date\``),
       label: label.optional().describe("Напрям, by name"),
-      person: label.optional().describe("Who does it, by name"),
+      person: label.optional().describe("Who does it, by name from list_tasks. Left out, it is the user"),
       checklist: z.array(item).max(50).optional(),
       ...z.object(editable).partial().shape,
     }),
@@ -341,10 +341,19 @@ export function plannerServer(m: Member, timeZone: string, site: string) {
     async ({ label, person, end_date, checklist = [], ...rest }) => {
       const d = await loadPlanner(m)
       const id = crypto.randomUUID()
+      // every task is someone's
+      const personId = person
+        ? find(d.people, person, "person")
+        : d.people.find((p) => p.email === m.email)?.id
+      if (!personId)
+        throw new Problem(
+          `Say whose task it is: ${d.people.map((p) => p.name).join(", ")}.`
+        )
       await tasks.createTask(m, id, {
         ...rest,
         endDate: end_date,
-        ...ids(d, { label, person }),
+        ...ids(d, { label }),
+        personId,
       })
       for (const text of checklist)
         await tasks.addCheck(m, id, crypto.randomUUID(), text)
@@ -370,7 +379,7 @@ export function plannerServer(m: Member, timeZone: string, site: string) {
         .optional()
         .describe(`${endDate}. null makes it a one-day task`),
       label: label.nullable().optional(),
-      person: label.nullable().optional(),
+      person: label.optional().describe("Who does it, by name from list_tasks"),
       ...z.object(editable).partial().shape,
       hours: editable.hours.nullable().optional(),
     }),

@@ -14,7 +14,7 @@ import { uk } from "react-day-picker/locale"
 import { Dot } from "@/components/planner/bits"
 import { usePlanner } from "@/components/planner/store"
 import {
-  AuthorAvatar,
+  EntryAvatar,
   dayOf,
   LogItem,
   spell,
@@ -408,7 +408,7 @@ function Table({
                       )}
                     >
                       <span className="flex items-center gap-2">
-                        <AuthorAvatar entry={list[0]} />
+                        <EntryAvatar entry={list[0]} />
                         <span className="truncate">{list[0].authorName}</span>
                       </span>
                     </th>

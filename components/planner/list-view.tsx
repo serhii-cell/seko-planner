@@ -23,7 +23,7 @@ const COLUMNS =
 const NO_DATE = "none"
 
 export function ListView() {
-  const { data, today } = usePlanner()
+  const { data, shown, today } = usePlanner()
   const [folds, setFolds] = React.useState<Record<string, boolean>>({})
   const thisWeek = monday(today)
 
@@ -31,7 +31,7 @@ export function ListView() {
     data.weeks.map((w) => [w.startsOn, []])
   )
   groups.set(thisWeek, [])
-  for (const t of [...data.tasks].sort(byDate)) {
+  for (const t of [...shown].sort(byDate)) {
     const key = t.date ? monday(nearest(t, today)) : NO_DATE
     groups.set(key, [...(groups.get(key) ?? []), t])
   }
@@ -241,7 +241,7 @@ function Row({ task: t }: { task: Task }) {
 }
 
 function AddRow({ weekStart }: { weekStart: string | null }) {
-  const { data, today, create } = usePlanner()
+  const { newTaskFor, today, create } = usePlanner()
   const [title, setTitle] = React.useState<string | null>(null)
   const date = weekStart && monday(today) === weekStart ? today : weekStart
 
@@ -268,7 +268,7 @@ function AddRow({ weekStart }: { weekStart: string | null }) {
           priority: "should",
           date,
           endDate: null,
-          personId: data.people[0]?.id ?? null,
+          personId: newTaskFor,
           labelId: null,
         })
         setTitle("")
