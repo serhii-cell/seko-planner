@@ -35,9 +35,9 @@ export function ClaudeDialog({
         <DialogHeader>
           <DialogTitle>Підключити Claude</DialogTitle>
           <DialogDescription>
-            Claude зможе переглядати, створювати й змінювати задачі й пости,
-            а перед постом читати Базу й референси. Видаляти він нічого не
-            може.
+            Claude зможе переглядати, створювати й змінювати задачі, пости й
+            картки компаній, а перед постом читати Базу й референси. Видаляти
+            він нічого не може.
           </DialogDescription>
         </DialogHeader>
         {/* the content is gone once the window closes, and the key with it */}

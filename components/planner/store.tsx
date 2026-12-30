@@ -7,8 +7,11 @@ import * as api from "@/lib/actions"
 import { lastDay } from "@/lib/days"
 import { toIso } from "@/lib/format"
 import { shrink, type Shrunk } from "@/lib/image"
+import type { Page } from "@/lib/page"
 import type {
   BaseField,
+  Client,
+  ClientSearch,
   Entry,
   GoalCount,
   Option,
@@ -20,6 +23,7 @@ import type {
   Reference,
   Status,
   Task,
+  Verdict,
 } from "@/lib/types"
 
 export type PostDraft = {
@@ -136,6 +140,10 @@ function useStore(initial: PlannerData) {
     const onPost = (id: string, f: (p: Post) => Post) => (d: PlannerData) => ({
       ...d,
       posts: d.posts.map((p) => (p.id === id ? f(p) : p)),
+    })
+    const onClient = (id: string, p: Partial<Client>) => (d: PlannerData) => ({
+      ...d,
+      clients: d.clients.map((c) => (c.id === id ? { ...c, ...p } : c)),
     })
     const failed = (e: unknown) =>
       toast.error(
@@ -271,6 +279,61 @@ function useStore(initial: PlannerData) {
           (d) => ({ ...d, references: d.references.filter((r) => r.id !== id) }),
           () => api.deleteReference(id)
         ),
+      /** A company we found ourselves, for Claude to check. */
+      askAboutClient: (name: string, note: string) => {
+        const id = crypto.randomUUID()
+        const at = new Date().toISOString()
+        const c: Client = {
+          id,
+          name,
+          status: "new",
+          waiting: true,
+          advice: null,
+          service: "",
+          country: "",
+          signal: note.slice(0, 300),
+          reason: "",
+          comments: 0,
+          createdAt: at,
+          updatedAt: at,
+        }
+        void run(
+          (d) => ({ ...d, clients: [...d.clients, c] }),
+          () => api.askAboutClient(id, { name, note })
+        )
+      },
+      patchClient: (id: string, p: Partial<Pick<Client, "status" | "reason">>) => {
+        const before = data.clients.find((c) => c.id === id)
+        return run(
+          onClient(id, p),
+          () => api.updateClient(id, p),
+          onClient(id, before ? { status: before.status, reason: before.reason } : {})
+        )
+      },
+      saveClientMessage: (id: string, message: string) =>
+        run(
+          (d) => d,
+          () => api.updateClient(id, { message })
+        ),
+      setVerdict: (id: string, findingId: string, verdict: Verdict | null) =>
+        run(
+          (d) => d,
+          () => api.setVerdict(id, findingId, verdict)
+        ),
+      setClientComments: (id: string, comments: number) => setData(onClient(id, { comments })),
+      removeClient: (id: string) =>
+        run(
+          (d) => ({ ...d, clients: d.clients.filter((c) => c.id !== id) }),
+          () => api.deleteClient(id)
+        ),
+      setClientSearch: (search: Pick<ClientSearch, "days" | "times">) => {
+        const before = data.clientSearch
+        return run(
+          (d) => ({ ...d, clientSearch: search }),
+          () => api.setClientSearch(search),
+          (d) => ({ ...d, clientSearch: before })
+        )
+      },
       setGoalCount: (count: GoalCount, value: number) =>
         run(
           (d) => ({ ...d, goal: { ...d.goal, [count]: value } }),
@@ -415,7 +478,7 @@ function useStore(initial: PlannerData) {
   }, [data, run, sync])
 }
 
-export type Page = "tasks" | "tracker" | "content" | "goal"
+export type { Page }
 type Ui = {
   today: string
   openTask: (id: string | null) => void

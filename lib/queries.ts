@@ -1,6 +1,6 @@
 import "server-only"
 
-import { and, asc, count, eq } from "drizzle-orm"
+import { and, asc, count, desc, eq } from "drizzle-orm"
 
 import type { Member } from "@/lib/access"
 import { db } from "@/lib/db"
@@ -9,7 +9,7 @@ import type { FeedItem, PlannerData } from "@/lib/types"
 
 export async function loadPlanner(m: Member): Promise<PlannerData> {
   const ws = m.workspaceId
-  const [tasks, people, labels, weeks, entries, [claude], [workspace], posts, comments, references, files] = await Promise.all([
+  const [tasks, people, labels, weeks, entries, [claude], [workspace], posts, comments, references, files, clients, clientComments, [run]] = await Promise.all([
     db().query.task.findMany({
       where: eq(s.task.workspaceId, ws),
       with: {
@@ -30,7 +30,7 @@ export async function loadPlanner(m: Member): Promise<PlannerData> {
       .from(s.claudeKey)
       .where(and(eq(s.claudeKey.workspaceId, ws), eq(s.claudeKey.email, m.email))),
     db()
-      .select({ goal: s.workspace.goal, base: s.workspace.contentBase })
+      .select({ goal: s.workspace.goal, base: s.workspace.contentBase, clientSearch: s.workspace.clientSearch })
       .from(s.workspace)
       .where(eq(s.workspace.id, ws)),
     db().select().from(s.post).where(eq(s.post.workspaceId, ws)),
@@ -46,6 +46,35 @@ export async function loadPlanner(m: Member): Promise<PlannerData> {
       .from(s.file)
       .where(eq(s.file.workspaceId, ws))
       .orderBy(asc(s.file.createdAt), asc(s.file.id)),
+    db()
+      .select({
+        id: s.client.id,
+        name: s.client.name,
+        status: s.client.status,
+        waiting: s.client.waiting,
+        note: s.client.note,
+        advice: s.client.advice,
+        service: s.client.service,
+        country: s.client.country,
+        signal: s.client.signal,
+        reason: s.client.reason,
+        createdAt: s.client.createdAt,
+        updatedAt: s.client.updatedAt,
+      })
+      .from(s.client)
+      .where(eq(s.client.workspaceId, ws)),
+    db()
+      .select({ clientId: s.clientEvent.clientId, n: count() })
+      .from(s.clientEvent)
+      .innerJoin(s.client, eq(s.client.id, s.clientEvent.clientId))
+      .where(and(eq(s.client.workspaceId, ws), eq(s.clientEvent.kind, "comment")))
+      .groupBy(s.clientEvent.clientId),
+    db()
+      .select()
+      .from(s.clientRun)
+      .where(eq(s.clientRun.workspaceId, ws))
+      .orderBy(desc(s.clientRun.createdAt))
+      .limit(1),
   ])
   const option = ({ id, name, color }: { id: string; name: string; color: string }) => ({ id, name, color })
   return {
@@ -91,6 +120,24 @@ export async function loadPlanner(m: Member): Promise<PlannerData> {
       image: files.filter((f) => f.referenceId === r.id).at(-1)?.id ?? null,
       createdAt: r.createdAt.toISOString(),
     })),
+    clients: clients.map(({ note, ...c }) => ({
+      ...c,
+      // until Claude has checked it, all we know is what we told it
+      signal: c.signal || note.slice(0, 300),
+      comments: clientComments.find((x) => x.clientId === c.id)?.n ?? 0,
+      createdAt: c.createdAt.toISOString(),
+      updatedAt: c.updatedAt.toISOString(),
+    })),
+    clientSearch: workspace.clientSearch,
+    clientRun: run
+      ? {
+          at: run.createdAt.toISOString(),
+          checked: run.checked,
+          added: run.added,
+          note: run.note,
+          skipped: run.skipped.map(({ name, why }) => ({ name, why })),
+        }
+      : null,
     claude: claude ? { lastUsedAt: claude.lastUsedAt?.toISOString() ?? null } : null,
     entries: entries.map((e) => ({
       id: e.id,

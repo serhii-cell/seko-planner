@@ -16,6 +16,7 @@ import {
   SquareKanbanIcon,
   TargetIcon,
   TimerIcon,
+  UserSearchIcon,
 } from "lucide-react"
 import * as React from "react"
 
@@ -23,7 +24,9 @@ import { Dot } from "@/components/planner/bits"
 import { BoardView } from "@/components/planner/board-view"
 import { CalendarView } from "@/components/planner/calendar-view"
 import { ClaudeDialog } from "@/components/planner/claude-dialog"
+import { ClientsPage } from "@/components/planner/clients-page"
 import { ContentPage } from "@/components/planner/content-page"
+import { pageFrom } from "@/lib/page"
 import { contentStart, type ContentStart, type ContentTab } from "@/lib/content-url"
 import { GoalPage } from "@/components/planner/goal-page"
 import { ListView } from "@/components/planner/list-view"
@@ -93,6 +96,7 @@ export function Planner({
   view: startView,
   page: startPage,
   task: startTask,
+  client,
   dark,
   workspace,
   user,
@@ -106,6 +110,7 @@ export function Planner({
   view: View
   page: Page
   task: string | null
+  client: string | null
   dark: boolean
   workspace: string
   user: User
@@ -129,7 +134,7 @@ export function Planner({
       const q = new URLSearchParams(window.location.search)
       const p = q.get("page")
       setTaskId(q.get("task"))
-      setPage(p === "tracker" || p === "content" || p === "goal" ? p : "tasks")
+      setPage(pageFrom(p))
       setContentTab(contentStart((k) => q.get(k)).tab)
     }
     window.addEventListener("popstate", onPop)
@@ -178,6 +183,8 @@ export function Planner({
             <GoalPage goal={goal} />
           ) : page === "content" ? (
             <ContentPage tab={contentTab} start={content} />
+          ) : page === "clients" ? (
+            <ClientsPage start={client} />
           ) : (
             <Tabs
               value={view}
@@ -277,6 +284,7 @@ function AppSidebar({
     setOpenMobile(false)
   }
   const open = data.tasks.filter((t) => t.status !== "done").length
+  const fresh = data.clients.filter((c) => c.status === "new").length
   return (
     <Sidebar>
       <SidebarHeader className="px-4 pt-5 pb-3">
@@ -345,6 +353,18 @@ function AppSidebar({
                       </SidebarMenuSubItem>
                     ))}
                   </SidebarMenuSub>
+                )}
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton
+                  isActive={page === "clients"}
+                  onClick={() => show("clients")}
+                >
+                  <UserSearchIcon />
+                  Пошук клієнтів
+                </SidebarMenuButton>
+                {fresh > 0 && (
+                  <SidebarMenuBadge title="Нові">{fresh}</SidebarMenuBadge>
                 )}
               </SidebarMenuItem>
               <SidebarMenuItem>

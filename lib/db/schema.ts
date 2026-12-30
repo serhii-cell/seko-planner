@@ -15,10 +15,16 @@ import {
 } from "drizzle-orm/pg-core"
 
 import {
+  ADVICES,
   CHANNELS,
+  CLIENT_STATUSES,
   REF_KINDS,
   STAGES,
   type BaseField,
+  type ClientContact,
+  type ClientReason,
+  type ClientSearch,
+  type Finding,
   type GoalCount,
 } from "../types"
 
@@ -92,6 +98,11 @@ export const workspace = pgTable("workspace", {
     .$type<Partial<Record<BaseField, string>>>()
     .notNull()
     .default(sql`'{}'::jsonb`),
+  /** «Пошук клієнтів»: when Claude looks for clients. */
+  clientSearch: jsonb("client_search")
+    .$type<ClientSearch>()
+    .notNull()
+    .default(sql`'{"days":[0,1,2,3,4],"times":["10:00"]}'::jsonb`),
   createdAt: now("created_at"),
 })
 
@@ -364,4 +375,92 @@ export const file = pgTable(
     index("file_post").on(t.postId),
     index("file_reference").on(t.referenceId),
   ]
+)
+
+/* ---- Пошук клієнтів ---- */
+
+const list = <T>(name: string) =>
+  jsonb(name)
+    .$type<T[]>()
+    .notNull()
+    .default(sql`'[]'::jsonb`)
+
+/** A company we might work with, or already do. */
+export const client = pgTable(
+  "client",
+  {
+    id: text("id").primaryKey(),
+    workspaceId: text("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    /** "example.com": what tells one company from another. */
+    domain: text("domain"),
+    status: text("status", { enum: CLIENT_STATUSES }).notNull().default("new"),
+    /** Added by a person and not yet checked by Claude. */
+    waiting: boolean("waiting").notNull().default(false),
+    /** What that person told Claude about it. */
+    note: text("note").notNull().default(""),
+    advice: text("advice", { enum: ADVICES }),
+    service: text("service").notNull().default(""),
+    help: text("help").notNull().default(""),
+    country: text("country").notNull().default(""),
+    signal: text("signal").notNull().default(""),
+    about: text("about").notNull().default(""),
+    message: text("message").notNull().default(""),
+    /** Why they said no, or why they do not fit. */
+    reason: text("reason").notNull().default(""),
+    reasons: list<ClientReason>("reasons"),
+    contacts: list<ClientContact>("contacts"),
+    findings: list<Finding>("findings"),
+    links: list<{ title: string; url: string }>("links"),
+    createdAt: now("created_at"),
+    updatedAt: now("updated_at"),
+  },
+  (t) => [
+    index("client_workspace").on(t.workspaceId),
+    // one card per company, whoever adds it
+    uniqueIndex("client_domain").on(t.workspaceId, t.domain),
+  ]
+)
+
+export type ClientRow = typeof client.$inferSelect
+
+/** Comments and history of a company. */
+export const clientEvent = pgTable(
+  "client_event",
+  {
+    id: text("id").primaryKey(),
+    clientId: text("client_id")
+      .notNull()
+      .references(() => client.id, { onDelete: "cascade" }),
+    kind: text("kind", {
+      enum: ["comment", "create", "check", "status"],
+    }).notNull(),
+    body: text("body").notNull().default(""),
+    before: text("before").notNull().default(""),
+    authorEmail: text("author_email").notNull(),
+    authorName: text("author_name").notNull(),
+    createdAt: now("created_at"),
+  },
+  (t) => [index("client_event_client").on(t.clientId)]
+)
+
+/** One search for clients. Keeps the companies that did not pass, so they are not checked again. */
+export const clientRun = pgTable(
+  "client_run",
+  {
+    id: text("id").primaryKey(),
+    workspaceId: text("workspace_id")
+      .notNull()
+      .references(() => workspace.id, { onDelete: "cascade" }),
+    checked: integer("checked").notNull().default(0),
+    added: integer("added").notNull().default(0),
+    note: text("note").notNull().default(""),
+    skipped: list<{ name: string; domain: string | null; why: string }>(
+      "skipped"
+    ),
+    createdAt: now("created_at"),
+  },
+  (t) => [index("client_run_workspace").on(t.workspaceId, t.createdAt)]
 )

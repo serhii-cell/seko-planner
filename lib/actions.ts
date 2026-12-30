@@ -5,13 +5,20 @@ import { z } from "zod"
 
 import { getMember, type Member } from "@/lib/access"
 import * as keys from "@/lib/claude-key"
+import * as clients from "@/lib/clients"
 import * as content from "@/lib/content"
 import { db } from "@/lib/db"
 import * as s from "@/lib/db/schema"
 import { loadFeed, loadPlanner } from "@/lib/queries"
 import * as tasks from "@/lib/tasks"
 import { id, kindOf, ownTask, tables } from "@/lib/tasks"
-import { GOAL_COUNTS, type BaseField, type GoalCount } from "@/lib/types"
+import {
+  GOAL_COUNTS,
+  type BaseField,
+  type ClientSearch,
+  type GoalCount,
+  type Verdict,
+} from "@/lib/types"
 
 // Every function here can be called from outside the app, so each one first
 // checks who is asking and only touches rows of that person's workspace.
@@ -317,4 +324,50 @@ export async function deleteReference(refId: string) {
 
 export async function deletePicture(fileId: string) {
   return content.deletePicture(await me(), fileId)
+}
+
+/* ---- Пошук клієнтів ---- */
+
+export async function getClient(clientId: string) {
+  return clients.loadClient(await me(), clientId)
+}
+
+export async function askAboutClient(
+  clientId: string,
+  input: { name: string; note: string }
+) {
+  return clients.askAboutClient(await me(), clientId, input)
+}
+
+export async function updateClient(
+  clientId: string,
+  input: clients.ClientPatch
+) {
+  return clients.updateClient(await me(), clientId, input)
+}
+
+export async function setVerdict(
+  clientId: string,
+  findingId: string,
+  verdict: Verdict | null
+) {
+  return clients.setVerdict(await me(), clientId, findingId, verdict)
+}
+
+export async function deleteClient(clientId: string) {
+  return clients.deleteClient(await me(), clientId)
+}
+
+export async function addClientComment(clientId: string, text: string) {
+  return clients.addClientComment(await me(), clientId, text)
+}
+
+export async function deleteClientComment(clientId: string, commentId: string) {
+  return clients.deleteClientComment(await me(), clientId, commentId)
+}
+
+export async function setClientSearch(
+  search: Pick<ClientSearch, "days" | "times">
+) {
+  return clients.setClientSearch(await me(), search)
 }
