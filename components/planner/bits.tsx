@@ -4,11 +4,12 @@ import { CheckIcon, ClockIcon, CopyIcon, MessageSquareIcon, SquareCheckIcon } fr
 import * as React from "react"
 
 import { usePlanner } from "@/components/planner/store"
-import { Spent } from "@/components/planner/timer"
 import { Button } from "@/components/ui/button"
 import { copy } from "@/lib/copy"
+import { duration } from "@/lib/format"
 import { STATUS, type Option, type Task } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { sumOf } from "@/lib/worklog"
 
 export const cssColor = (c: string | undefined) => ({ "--c": c ?? "var(--muted-foreground)" }) as React.CSSProperties
 
@@ -54,13 +55,14 @@ export function StatusButton({ task }: { task: Task }) {
 
 export function Counters({ task }: { task: Task }) {
   const { data } = usePlanner()
+  const spent = sumOf(data.entries.filter((e) => e.taskId === task.id))
   return (
     <>
-      {data.entries.some((e) => e.taskId === task.id) && (
+      {spent > 0 && (
         <span className="inline-flex items-center gap-1 whitespace-nowrap tabular-nums" title="Витрачено часу">
           <ClockIcon className="size-3.5" />
-          <Spent task={task} />
-          {task.hours !== null && ` з ${task.hours} год`}
+          {duration(spent * 60_000)}
+          {task.hours !== null && ` з ${duration(task.hours * 3600_000)}`}
         </span>
       )}
       {task.checks.length > 0 && (

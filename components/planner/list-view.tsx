@@ -10,7 +10,7 @@ import {
   StatusButton,
 } from "@/components/planner/bits"
 import { PriorityTag, StatusSelect } from "@/components/planner/fields"
-import { TaskTimerButton } from "@/components/planner/timer"
+import { LogButton } from "@/components/planner/time-log"
 import { byDate, isLate, usePlanner } from "@/components/planner/store"
 import { Badge } from "@/components/ui/badge"
 import { daysName, lastDay } from "@/lib/days"
@@ -210,7 +210,7 @@ function Row({ task: t }: { task: Task }) {
             )}
           </span>
         </button>
-        <TaskTimerButton
+        <LogButton
           task={t}
           className="focus-visible:opacity-100 max-md:hidden pointer-fine:opacity-0 pointer-fine:group-hover/row:opacity-100"
         />

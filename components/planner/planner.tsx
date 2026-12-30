@@ -3,6 +3,7 @@
 import {
   BookOpenIcon,
   CalendarIcon,
+  ClockIcon,
   ChevronRightIcon,
   ChevronsUpDownIcon,
   ImagesIcon,
@@ -15,7 +16,6 @@ import {
   PlusIcon,
   SquareKanbanIcon,
   TargetIcon,
-  TimerIcon,
   UserSearchIcon,
 } from "lucide-react"
 import * as React from "react"
@@ -40,8 +40,8 @@ import {
   type Page,
 } from "@/components/planner/store"
 import { TaskDialog } from "@/components/planner/task-dialog"
-import { Clock, RunningPill } from "@/components/planner/timer"
-import { Tracker } from "@/components/planner/tracker"
+import { LogDialog, type LogTarget } from "@/components/planner/time-log"
+import { WorklogPage } from "@/components/planner/worklog-page"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import {
@@ -77,7 +77,7 @@ import { CHANNEL, type PlannerData } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
 export type View = "list" | "board" | "calendar"
-type User = { name: string; image: string | null }
+type User = { email: string; name: string; image: string | null }
 
 function setQuery(
   key: string,
@@ -120,6 +120,7 @@ export function Planner({
   const [contentTab, setContentTab] = React.useState<ContentTab>(content.tab)
   const [taskId, setTaskId] = React.useState<string | null>(startTask)
   const [draft, setDraft] = React.useState<Partial<Draft> | null>(null)
+  const [log, setLog] = React.useState<LogTarget | null>(null)
   const [claude, setClaude] = React.useState(false)
 
   // The server may have picked the page from the post in the address: write it down,
@@ -148,6 +149,7 @@ export function Planner({
         setQuery("task", id, id ? "pushState" : "replaceState")
       },
       newTask: (d?: Partial<Draft>) => setDraft(d ?? {}),
+      logTime: setLog,
       goTo: (p: Page) => {
         setPage(p)
         setQuery("page", p === "tasks" ? null : p, "replaceState")
@@ -165,7 +167,7 @@ export function Planner({
   )
 
   return (
-    <PlannerProvider initial={data} serverToday={today} ui={ui}>
+    <PlannerProvider initial={data} serverToday={today} me={user} ui={ui}>
       <SidebarProvider>
         <AppSidebar
           workspace={workspace}
@@ -177,8 +179,8 @@ export function Planner({
           onClaude={() => setClaude(true)}
         />
         <SidebarInset className="min-w-0">
-          {page === "tracker" ? (
-            <Tracker />
+          {page === "worklog" ? (
+            <WorklogPage />
           ) : page === "goal" ? (
             <GoalPage goal={goal} />
           ) : page === "content" ? (
@@ -204,7 +206,6 @@ export function Planner({
                 <h1 className="text-2xl font-semibold tracking-tight">
                   Задачі
                 </h1>
-                <RunningPill />
               </header>
               <div className="mt-3 mb-4 flex items-center justify-between gap-4 md:mt-4 md:mb-5">
                 <TabsList className="max-md:h-10! max-md:w-full">
@@ -244,6 +245,7 @@ export function Planner({
       </SidebarProvider>
       <TaskDialog taskId={taskId} onClose={() => ui.openTask(null)} />
       <NewTaskDialog draft={draft} onClose={() => setDraft(null)} />
+      <LogDialog target={log} onClose={() => setLog(null)} />
       <ClaudeDialog open={claude} onClose={() => setClaude(false)} />
     </PlannerProvider>
   )
@@ -277,7 +279,7 @@ function AppSidebar({
   onClaude: () => void
 }) {
   const [contentOpen, setContentOpen] = React.useState(true)
-  const { data, running, goTo } = usePlanner()
+  const { data, goTo } = usePlanner()
   const { setOpenMobile } = useSidebar()
   const show = (p: Page) => {
     goTo(p)
@@ -307,17 +309,12 @@ function AppSidebar({
               </SidebarMenuItem>
               <SidebarMenuItem>
                 <SidebarMenuButton
-                  isActive={page === "tracker"}
-                  onClick={() => show("tracker")}
+                  isActive={page === "worklog"}
+                  onClick={() => show("worklog")}
                 >
-                  <TimerIcon />
-                  Трекер
+                  <ClockIcon />
+                  Журнал часу
                 </SidebarMenuButton>
-                {running && (
-                  <SidebarMenuBadge className="text-destructive">
-                    <Clock entry={running} />
-                  </SidebarMenuBadge>
-                )}
               </SidebarMenuItem>
               <SidebarMenuItem>
                 <SidebarMenuButton

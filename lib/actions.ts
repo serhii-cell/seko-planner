@@ -1,6 +1,6 @@
 "use server"
 
-import { and, eq, isNull, sql } from "drizzle-orm"
+import { and, eq, sql } from "drizzle-orm"
 import { z } from "zod"
 
 import { getMember, type Member } from "@/lib/access"
@@ -19,6 +19,7 @@ import {
   type GoalCount,
   type Verdict,
 } from "@/lib/types"
+import { MAX_MINUTES } from "@/lib/worklog"
 
 // Every function here can be called from outside the app, so each one first
 // checks who is asking and only touches rows of that person's workspace.
@@ -142,15 +143,17 @@ export async function deleteOption(kind: "person" | "label", optionId: string) {
     .where(and(eq(t.id, id.parse(optionId)), eq(t.workspaceId, m.workspaceId)))
 }
 
-const entryWhat = z
+const entry = z
   .object({
-    title: z.string().trim().max(300),
     taskId: id.nullable(),
-    labelId: id.nullable(),
+    note: z.string().trim().max(5000),
+    start: z.iso.datetime().transform((v) => new Date(v)),
+    minutes: z.int().min(1).max(MAX_MINUTES),
+    /** Minutes left on the task, when set by hand. */
+    left: z.int().min(0).max(MAX_MINUTES).optional(),
   })
   .strict()
-const moment = z.iso.datetime().transform((v) => new Date(v))
-type EntryWhat = z.input<typeof entryWhat>
+export type EntryInput = z.input<typeof entry>
 
 const ownEntries = (m: Member) =>
   and(
@@ -158,113 +161,50 @@ const ownEntries = (m: Member) =>
     eq(s.timeEntry.email, m.email)
   )
 
-// A task or direction deleted in the meantime is left out: the time itself must not be lost.
-async function known(m: Member, input: EntryWhat) {
-  const { title, taskId, labelId } = entryWhat.parse(input)
-  const [task] = taskId
-    ? await db()
-        .select({ id: s.task.id })
-        .from(s.task)
-        .where(
-          and(eq(s.task.id, taskId), eq(s.task.workspaceId, m.workspaceId))
-        )
-    : []
-  const [label] = labelId
-    ? await db()
-        .select({ id: s.label.id })
-        .from(s.label)
-        .where(
-          and(eq(s.label.id, labelId), eq(s.label.workspaceId, m.workspaceId))
-        )
-    : []
-  return { title, taskId: task?.id ?? null, labelId: label?.id ?? null }
-}
-
-/** Starts a timer and stops the one that was running, on whichever device. */
-export async function startTimer(
-  entryId: string,
-  input: EntryWhat,
-  start: string
-) {
+/** Logs time, or changes one's own log. */
+export async function saveEntry(entryId: string, input: EntryInput) {
   const m = await me()
   const t = s.timeEntry
-  const startedAt = moment.parse(start)
-  const entry = {
-    ...(await known(m, input)),
-    id: z.uuid().parse(entryId),
-    startedAt,
+  const { taskId, note, start, minutes, left } = entry.parse(input)
+  const task = taskId === null ? null : await ownTask(m, taskId)
+  const data = {
+    note,
+    startedAt: start,
+    endedAt: new Date(start.getTime() + minutes * 60_000),
+    ...(task && { taskId: task.id, title: task.title, labelId: task.labelId }),
   }
-  await db()
+  const own = and(ownEntries(m), eq(t.id, z.uuid().parse(entryId)))
+  const changed = await db()
     .update(t)
-    .set({
-      endedAt: sql`greatest(${t.startedAt}, ${startedAt.toISOString()}::timestamptz)`,
-    })
-    .where(and(ownEntries(m), isNull(t.endedAt)))
-  await db()
-    .insert(t)
-    .values({ ...entry, workspaceId: m.workspaceId, email: m.email })
-}
-
-/** A timer that another device has already stopped keeps that end. */
-export async function stopTimer(entryId: string, end: string) {
-  const m = await me()
-  const t = s.timeEntry
-  await db()
-    .update(t)
-    .set({
-      endedAt: sql`greatest(${t.startedAt}, ${moment.parse(end).toISOString()}::timestamptz)`,
-    })
-    .where(and(ownEntries(m), eq(t.id, id.parse(entryId)), isNull(t.endedAt)))
-}
-
-/** Adds or changes an entry. Its times are touched only when the person changed them. */
-export async function saveEntry(
-  entryId: string,
-  input: EntryWhat,
-  times: { start: string; end: string | null } | null
-) {
-  const m = await me()
-  const t = s.timeEntry
-  const eid = z.uuid().parse(entryId)
-  const what = await known(m, input)
-  const startedAt = times && moment.parse(times.start)
-  const endedAt = times?.end ? moment.parse(times.end) : null
-  if (startedAt && endedAt) {
-    if (endedAt < startedAt) throw new Error("Ends before it starts")
+    .set(data)
+    .where(own)
+    .returning({ id: t.id })
+  if (!changed.length) {
+    // new time always belongs to a task
+    if (!task) throw new Error("Not found")
     await db()
       .insert(t)
       .values({
-        ...what,
-        id: eid,
+        ...data,
+        id: entryId,
         workspaceId: m.workspaceId,
         email: m.email,
-        startedAt,
-        endedAt,
       })
-      .onConflictDoUpdate({
-        target: t.id,
-        set: { ...what, startedAt, endedAt },
-        setWhere: ownEntries(m),
-      })
-  } else
+  }
+  if (task && left !== undefined)
     await db()
-      .update(t)
-      .set({ ...what, ...(startedAt && { startedAt }) })
-      .where(and(ownEntries(m), eq(t.id, eid)))
+      .update(s.task)
+      .set({
+        effort: sql`${left}::int + (select coalesce(sum(round(extract(epoch from ended_at - started_at) / 60)), 0)::int from time_entry where task_id = ${task.id} and ended_at is not null)`,
+      })
+      .where(eq(s.task.id, task.id))
 }
 
 export async function deleteEntry(entryId: string) {
   const m = await me()
-  const t = s.timeEntry
   await db()
-    .delete(t)
-    .where(
-      and(
-        eq(t.id, id.parse(entryId)),
-        eq(t.workspaceId, m.workspaceId),
-        eq(t.email, m.email)
-      )
-    )
+    .delete(s.timeEntry)
+    .where(and(ownEntries(m), eq(s.timeEntry.id, id.parse(entryId))))
 }
 
 export async function claudeKey() {

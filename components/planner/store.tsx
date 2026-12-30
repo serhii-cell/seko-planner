@@ -3,6 +3,7 @@
 import * as React from "react"
 import { toast } from "sonner"
 
+import type { LogTarget } from "@/components/planner/time-log"
 import * as api from "@/lib/actions"
 import { lastDay } from "@/lib/days"
 import { toIso } from "@/lib/format"
@@ -25,6 +26,7 @@ import type {
   Task,
   Verdict,
 } from "@/lib/types"
+import { sumOf } from "@/lib/worklog"
 
 export type PostDraft = {
   title: string
@@ -49,7 +51,7 @@ export type Patch = Partial<
 >
 export type OptionKind = "person" | "label"
 
-function useStore(initial: PlannerData) {
+function useStore(initial: PlannerData, me: Me) {
   const [data, setData] = React.useState(initial)
   const saving = React.useRef(0)
   const syncedAt = React.useRef(0)
@@ -127,14 +129,6 @@ function useStore(initial: PlannerData) {
       ...d,
       tasks: d.tasks.map((t) => (t.id === id ? f(t) : t)),
     })
-    type What = Pick<Entry, "title" | "taskId" | "labelId">
-    const setEntries = (f: (list: Entry[]) => Entry[]) => (d: PlannerData) => ({
-      ...d,
-      entries: f(d.entries).sort((a, b) => a.start.localeCompare(b.start)),
-    })
-    const onEntry = (id: string, p: Partial<Entry>) =>
-      setEntries((list) => list.map((e) => (e.id === id ? { ...e, ...p } : e)))
-    const running = data.entries.find((e) => !e.end)
     const key = { person: "people", label: "labels" } as const
 
     const onPost = (id: string, f: (p: Post) => Post) => (d: PlannerData) => ({
@@ -186,7 +180,6 @@ function useStore(initial: PlannerData) {
 
     return {
       data,
-      running,
       setBase: (field: BaseField, value: string) => {
         const before = data.base[field]
         return run(
@@ -339,43 +332,47 @@ function useStore(initial: PlannerData) {
           (d) => ({ ...d, goal: { ...d.goal, [count]: value } }),
           () => api.setGoalCount(count, value)
         ),
-      startTimer: async (what: What) => {
-        const e: Entry = {
-          ...what,
-          id: crypto.randomUUID(),
-          start: new Date().toISOString(),
-          end: null,
-        }
-        await run(
-          // only one timer runs at a time
-          setEntries((list) => [
-            ...list.map((x) => (x.end ? x : { ...x, end: e.start })),
-            e,
-          ]),
-          () => api.startTimer(e.id, what, e.start)
+      /** Logs time, or changes a log; `left` is what someone set by hand. */
+      saveEntry: (id: string, input: api.EntryInput) => {
+        const { taskId, note, start, minutes, left } = input
+        const end = new Date(Date.parse(start) + minutes * 60_000).toISOString()
+        return run(
+          (d) => {
+            const old = d.entries.find((e) => e.id === id)
+            const task = d.tasks.find((t) => t.id === taskId)
+            const entry: Entry = {
+              ...(old ?? {
+                id,
+                email: me.email,
+                authorName: me.name,
+                mine: true,
+                title: "",
+                taskId: null,
+                labelId: null,
+              }),
+              ...(task && { taskId: task.id, title: task.title, labelId: task.labelId }),
+              note,
+              start,
+              end,
+            }
+            const entries = [...d.entries.filter((e) => e.id !== id), entry].sort(
+              (a, b) => a.start.localeCompare(b.start)
+            )
+            const logged = sumOf(entries.filter((e) => e.taskId === taskId))
+            return {
+              ...d,
+              entries,
+              tasks:
+                left === undefined
+                  ? d.tasks
+                  : d.tasks.map((t) =>
+                      t.id === taskId ? { ...t, effort: left + logged } : t
+                    ),
+            }
+          },
+          () => api.saveEntry(id, input)
         )
-        // another device may have had its own idea of what was running
-        void sync()
       },
-      stopTimer: async () => {
-        if (!running) return
-        const end = new Date().toISOString()
-        await run(onEntry(running.id, { end }), () =>
-          api.stopTimer(running.id, end)
-        )
-        void sync()
-      },
-      /** What the time was spent on; the times stay as they are. */
-      editEntry: (id: string, what: What) =>
-        run(onEntry(id, what), () => api.saveEntry(id, what, null)),
-      saveEntry: ({ id, start, end, ...what }: Entry) =>
-        run(
-          setEntries((list) => [
-            ...list.filter((x) => x.id !== id),
-            { id, start, end, ...what },
-          ]),
-          () => api.saveEntry(id, what, { start, end })
-        ),
       removeEntry: (id: string) =>
         run(
           (d) => ({ ...d, entries: d.entries.filter((e) => e.id !== id) }),
@@ -383,7 +380,12 @@ function useStore(initial: PlannerData) {
         ),
       patch: (id: string, p: Patch) =>
         run(
-          onTask(id, (t) => ({ ...t, ...p })),
+          onTask(id, (t) => ({
+            ...t,
+            ...p,
+            // a new estimate: the time left is counted from it again
+            ...(p.hours !== undefined && p.hours !== t.hours && { effort: null }),
+          })),
           () => api.updateTask(id, p)
         ),
       create: (draft: Draft) => {
@@ -395,6 +397,7 @@ function useStore(initial: PlannerData) {
           deliverable: "",
           links: [],
           hours: null,
+          effort: null,
           createdAt: new Date().toISOString(),
           checks: [],
           comments: 0,
@@ -475,14 +478,17 @@ function useStore(initial: PlannerData) {
           () => api.deleteOption(kind, id)
         ),
     }
-  }, [data, run, sync])
+  }, [data, run, me])
 }
 
 export type { Page }
+/** Who is signed in */
+export type Me = { email: string; name: string }
 type Ui = {
   today: string
   openTask: (id: string | null) => void
   newTask: (draft?: Partial<Draft>) => void
+  logTime: (target: LogTarget) => void
   goTo: (page: Page) => void
 }
 const Ctx = React.createContext<(ReturnType<typeof useStore> & Ui) | null>(null)
@@ -490,15 +496,17 @@ const Ctx = React.createContext<(ReturnType<typeof useStore> & Ui) | null>(null)
 export function PlannerProvider({
   initial,
   serverToday,
+  me,
   ui,
   children,
 }: {
   initial: PlannerData
   serverToday: string
+  me: Me
   ui: Omit<Ui, "today">
   children: React.ReactNode
 }) {
-  const store = useStore(initial)
+  const store = useStore(initial, me)
   const today = useToday(serverToday)
   return <Ctx value={{ ...store, ...ui, today }}>{children}</Ctx>
 }

@@ -6,6 +6,7 @@ import { z } from "zod"
 import type { Member } from "@/lib/access"
 import { lastDay } from "@/lib/days"
 import { duration, monday } from "@/lib/format"
+import { leftOf, sumOf } from "@/lib/worklog"
 import { isSearchDue, nextSearch, searchTimes } from "@/lib/client-search"
 import * as clients from "@/lib/clients"
 import { loadFeed, loadPlanner } from "@/lib/queries"
@@ -129,7 +130,7 @@ export function plannerServer(m: Member, timeZone: string, site: string) {
     { name: "seko-workspace", title: "Seko Workspace", version: "1.0.0" },
     {
       instructions: [
-        "The user's own task planner and time tracker. Changes show up on their site at once.",
+        "The user's own task planner and work log. Changes show up on their site at once.",
         `Today is ${today()} (${timeZone}).`,
         "The planner is in Ukrainian: write task titles, descriptions, checklists and comments in Ukrainian, short and plain, unless the user asks for another language.",
         "Look the task up with list_tasks before changing it; if several could be meant, ask which one. Do not create a task that is already there.",
@@ -211,10 +212,7 @@ export function plannerServer(m: Member, timeZone: string, site: string) {
         : null,
       comments: t.comments || null,
     })
-  const lasted = (e: Entry) =>
-    (e.end ? Date.parse(e.end) : Date.now()) - Date.parse(e.start)
-  const total = (entries: Entry[]) =>
-    duration(entries.reduce((sum, e) => sum + lasted(e), 0))
+  const total = (entries: Entry[]) => duration(sumOf(entries) * 60_000)
 
   async function open(id: string) {
     const d = await loadPlanner(m)
@@ -226,6 +224,7 @@ export function plannerServer(m: Member, timeZone: string, site: string) {
   async function whole(id: string) {
     const { d, t } = await open(id)
     const spent = d.entries.filter((e) => e.taskId === id)
+    const left = leftOf(t, sumOf(spent))
     return {
       ...short(t, d),
       ...brief({
@@ -234,6 +233,15 @@ export function plannerServer(m: Member, timeZone: string, site: string) {
         links: t.links,
         checklist: t.checks,
         tracked: spent.length ? total(spent) : null,
+        remaining: left === null ? null : duration(left * 60_000),
+        work_log: spent.map((e) =>
+          brief({
+            day: dayOf(new Date(e.start)),
+            who: e.authorName,
+            time: total([e]),
+            note: e.note,
+          })
+        ),
         url: `${site}/?task=${encodeURIComponent(id)}`,
       }),
     }
@@ -433,7 +441,7 @@ export function plannerServer(m: Member, timeZone: string, site: string) {
   tool(
     "tracked_time",
     "Переглянути витрачений час",
-    "The user's tracked time between two days, with totals by day, label and task. Without dates: this week, from Monday. Cannot start or stop the timer.",
+    "The time the user logged between two days, with totals by day, label and task. Without dates: this week, from Monday. Cannot log time: the user does that in the planner.",
     z.strictObject({ from: day.optional(), to: day.optional() }),
     "reads",
     async (q) => {
@@ -442,7 +450,7 @@ export function plannerServer(m: Member, timeZone: string, site: string) {
       const from = q.from ?? monday(to)
       const starts = (e: Entry) => dayOf(new Date(e.start))
       const entries = d.entries.filter(
-        (e) => starts(e) >= from && starts(e) <= to
+        (e) => e.mine && starts(e) >= from && starts(e) <= to
       )
       const nameOfEntry = (e: Entry) =>
         (d.tasks.find((t) => t.id === e.taskId)?.title ?? e.title) ||
@@ -462,10 +470,10 @@ export function plannerServer(m: Member, timeZone: string, site: string) {
           brief({
             day: starts(e),
             from: timeOf(new Date(e.start)),
-            to: e.end ? timeOf(new Date(e.end)) : "running now",
             what: nameOfEntry(e),
             label: nameOf(d.labels, e.labelId),
-            time: duration(lasted(e)),
+            time: total([e]),
+            note: e.note,
           })
         ),
       }

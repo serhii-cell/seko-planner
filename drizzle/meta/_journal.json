@@ -50,6 +50,13 @@
       "when": 1798644196302,
       "tag": "0006_clients",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798648859031,
+      "tag": "0007_work_logs",
+      "breakpoints": true
     }
   ]
 }

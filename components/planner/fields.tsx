@@ -83,6 +83,7 @@ export function DateField({
   quick,
   min,
   disabled,
+  clearable = true,
 }: {
   label?: string
   value: string | null
@@ -93,6 +94,7 @@ export function DateField({
   quick?: { name: string; date: string }
   min?: string | null
   disabled?: boolean
+  clearable?: boolean
 }) {
   const { today } = usePlanner()
   const [open, setOpen] = React.useState(false)
@@ -120,9 +122,11 @@ export function DateField({
           <Button size="sm" variant="ghost" onClick={() => set(quick?.date ?? today)}>
             {quick?.name ?? "Сьогодні"}
           </Button>
-          <Button size="sm" variant="ghost" disabled={!value} onClick={() => set(null)}>
-            {none}
-          </Button>
+          {clearable && (
+            <Button size="sm" variant="ghost" disabled={!value} onClick={() => set(null)}>
+              {none}
+            </Button>
+          )}
         </div>
       </PopoverContent>
     </Popover>

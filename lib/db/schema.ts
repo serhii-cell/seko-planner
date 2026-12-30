@@ -192,7 +192,13 @@ export const task = pgTable(
     date: date("date"),
     /** The last day of a task that takes several; always after `date`. */
     endDate: date("end_date"),
+    /** The estimate. */
     hours: doublePrecision("hours"),
+    /**
+     * Minutes the whole task takes, once someone has set the time left by hand:
+     * what was logged by then plus what was left. Null: it follows the estimate.
+     */
+    effort: integer("effort"),
     personId: text("person_id").references(() => person.id, {
       onDelete: "set null",
     }),
@@ -240,7 +246,7 @@ export const event = pgTable(
   (t) => [index("event_task").on(t.taskId)]
 )
 
-/** Time tracker. An entry without an end is the running timer. */
+/** Logged work. Entries without an end are old timers nobody stopped; they are not shown. */
 export const timeEntry = pgTable(
   "time_entry",
   {
@@ -250,7 +256,10 @@ export const timeEntry = pgTable(
       .references(() => workspace.id, { onDelete: "cascade" }),
     /** Whose time it is. Always lower case. */
     email: text("email").notNull(),
+    /** Of the task when it was logged, so the time makes sense once the task is gone. */
     title: text("title").notNull().default(""),
+    /** What was done. */
+    note: text("note").notNull().default(""),
     taskId: text("task_id").references(() => task.id, { onDelete: "set null" }),
     labelId: text("label_id").references(() => label.id, { onDelete: "set null" }),
     startedAt: at("started_at").notNull(),

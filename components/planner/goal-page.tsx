@@ -4,7 +4,6 @@ import { MinusIcon, PlusIcon } from "lucide-react"
 
 import { cssColor, Dot } from "@/components/planner/bits"
 import { usePlanner } from "@/components/planner/store"
-import { RunningPill } from "@/components/planner/timer"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { SidebarTrigger } from "@/components/ui/sidebar"
@@ -34,7 +33,6 @@ export function GoalPage({ goal }: { goal: Goal }) {
       <header className="mb-4 flex items-center gap-1 md:mb-5">
         <SidebarTrigger className="-ml-1.5 md:hidden" />
         <h1 className="text-2xl font-semibold tracking-tight">Ціль</h1>
-        <RunningPill />
       </header>
 
       <div className="grid gap-4 lg:grid-cols-2">

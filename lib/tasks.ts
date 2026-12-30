@@ -128,7 +128,14 @@ export async function updateTask(m: Member, taskId: string, input: TaskInput) {
   await optionName(m, "label", data.labelId)
   await db()
     .update(s.task)
-    .set({ ...data, ...when, updatedAt: new Date() })
+    .set({
+      ...data,
+      ...when,
+      // a new estimate: the time left is counted from it again
+      ...(data.hours !== undefined &&
+        data.hours !== old.hours && { effort: null }),
+      updatedAt: new Date(),
+    })
     .where(eq(s.task.id, old.id))
 
   if (data.status && data.status !== old.status)

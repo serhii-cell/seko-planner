@@ -1,6 +1,6 @@
 import "server-only"
 
-import { and, asc, count, desc, eq } from "drizzle-orm"
+import { and, asc, count, desc, eq, isNotNull, sql } from "drizzle-orm"
 
 import type { Member } from "@/lib/access"
 import { db } from "@/lib/db"
@@ -21,9 +21,10 @@ export async function loadPlanner(m: Member): Promise<PlannerData> {
     db().select().from(s.label).where(eq(s.label.workspaceId, ws)).orderBy(asc(s.label.sort)),
     db().select().from(s.week).where(eq(s.week.workspaceId, ws)).orderBy(asc(s.week.startsOn)),
     db()
-      .select()
+      .select({ entry: s.timeEntry, authorName: s.user.name })
       .from(s.timeEntry)
-      .where(and(eq(s.timeEntry.workspaceId, ws), eq(s.timeEntry.email, m.email)))
+      .leftJoin(s.user, eq(sql`lower(${s.user.email})`, s.timeEntry.email))
+      .where(and(eq(s.timeEntry.workspaceId, ws), isNotNull(s.timeEntry.endedAt)))
       .orderBy(asc(s.timeEntry.startedAt)),
     db()
       .select({ lastUsedAt: s.claudeKey.lastUsedAt })
@@ -89,6 +90,7 @@ export async function loadPlanner(m: Member): Promise<PlannerData> {
       date: t.date,
       endDate: t.endDate,
       hours: t.hours,
+      effort: t.effort,
       personId: t.personId,
       labelId: t.labelId,
       createdAt: t.createdAt.toISOString(),
@@ -139,13 +141,17 @@ export async function loadPlanner(m: Member): Promise<PlannerData> {
         }
       : null,
     claude: claude ? { lastUsedAt: claude.lastUsedAt?.toISOString() ?? null } : null,
-    entries: entries.map((e) => ({
+    entries: entries.map(({ entry: e, authorName }) => ({
       id: e.id,
+      email: e.email,
+      authorName: authorName ?? (e.email === m.email ? m.name : e.email.split("@")[0]),
+      mine: e.email === m.email,
       title: e.title,
+      note: e.note,
       taskId: e.taskId,
       labelId: e.labelId,
       start: e.startedAt.toISOString(),
-      end: e.endedAt?.toISOString() ?? null,
+      end: (e.endedAt ?? e.startedAt).toISOString(),
     })),
   }
 }

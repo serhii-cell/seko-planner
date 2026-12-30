@@ -1,12 +1,12 @@
 "use client"
 
-import { ExternalLinkIcon, Trash2Icon, XIcon } from "lucide-react"
+import { ArrowDownUpIcon, ClockPlusIcon, ExternalLinkIcon, Trash2Icon, XIcon } from "lucide-react"
 import * as React from "react"
 import { toast } from "sonner"
 
 import { PersonAvatar, RichText } from "@/components/planner/bits"
 import { DaysFields, Field, OptionField, PrioritySelect, StatusSelect } from "@/components/planner/fields"
-import { Spent, TaskTimerButton } from "@/components/planner/timer"
+import { LogDialog, LogItem, spell, TaskTime, type LogTarget } from "@/components/planner/time-log"
 import { usePlanner } from "@/components/planner/store"
 import {
   AlertDialog,
@@ -24,12 +24,14 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
 import * as api from "@/lib/actions"
 import { daysName } from "@/lib/days"
 import { ago } from "@/lib/format"
 import { PRIORITY, STATUS, type FeedItem, type Priority, type Status, type Task } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { estimateOf, parseMinutes } from "@/lib/worklog"
 
 export function TaskDialog({ taskId, onClose }: { taskId: string | null; onClose: () => void }) {
   const { data } = usePlanner()
@@ -48,10 +50,16 @@ export function TaskDialog({ taskId, onClose }: { taskId: string | null; onClose
 
 function Content({ task, onClose }: { task: Task; onClose: () => void }) {
   const { patch, remove } = usePlanner()
+  const [log, setLog] = React.useState<LogTarget | null>(null)
+  const logTime = () => setLog({ taskId: task.id })
   return (
     <>
       <div className="flex items-center gap-2 border-b py-3 pr-3 pl-4 sm:pl-6">
         <StatusSelect value={task.status} onChange={(status) => patch(task.id, { status })} />
+        <Button size="sm" variant="outline" onClick={logTime}>
+          <ClockPlusIcon />
+          Записати час
+        </Button>
         <span className="flex-1" />
         <AlertDialog>
           <AlertDialogTrigger
@@ -62,7 +70,7 @@ function Content({ task, onClose }: { task: Task; onClose: () => void }) {
           <AlertDialogContent>
             <AlertDialogHeader>
               <AlertDialogTitle>Видалити задачу?</AlertDialogTitle>
-              <AlertDialogDescription>Разом з чеклістом і коментарями. Повернути її не вийде.</AlertDialogDescription>
+              <AlertDialogDescription>Разом з чеклістом і коментарями. Записаний час лишиться в журналі. Повернути задачу не вийде.</AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
               <AlertDialogCancel>Скасувати</AlertDialogCancel>
@@ -83,14 +91,15 @@ function Content({ task, onClose }: { task: Task; onClose: () => void }) {
         </DialogClose>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto md:grid md:grid-cols-[minmax(0,1fr)_340px] md:overflow-hidden">
-        <Details task={task} />
-        <Feed task={task} />
+        <Details task={task} onLog={logTime} />
+        <Activity task={task} onLog={setLog} />
       </div>
+      <LogDialog target={log} onClose={() => setLog(null)} />
     </>
   )
 }
 
-function Details({ task }: { task: Task }) {
+function Details({ task, onLog }: { task: Task; onLog: () => void }) {
   const { patch } = usePlanner()
   const set = (p: Parameters<typeof patch>[1]) => patch(task.id, p)
   return (
@@ -115,16 +124,11 @@ function Details({ task }: { task: Task }) {
         <Field label="Напрям">
           <OptionField kind="label" value={task.labelId} onChange={(labelId) => set({ labelId })} />
         </Field>
-        <Field label="Години" className="lg:col-span-2!">
-          <Hours value={task.hours} onSave={(hours) => set({ hours })} />
+        <Field label="Оцінка часу" className="lg:col-span-5!">
+          <Estimate task={task} onSave={(hours) => set({ hours })} />
         </Field>
-        <Field label="Витрачено" className="lg:col-span-3!">
-          <div className="flex h-8 items-center justify-between rounded-lg border border-input pr-0.5 pl-2.5 tabular-nums dark:bg-input/30">
-            <span className="truncate">
-              <Spent task={task} />
-            </span>
-            <TaskTimerButton task={task} />
-          </div>
+        <Field label="Облік часу" className="col-span-full!">
+          <TaskTime task={task} onLog={onLog} />
         </Field>
       </div>
       <SavedText
@@ -210,27 +214,32 @@ export function SavedText({
   )
 }
 
-function Hours({ value, onSave }: { value: number | null; onSave: (v: number | null) => void }) {
-  const [text, setText] = React.useState(value?.toString() ?? "")
-  const [last, setLast] = React.useState(value)
-  if (value !== last) {
-    setLast(value)
-    setText(value?.toString() ?? "")
+/** The estimate, written as in Jira: "1т 2д 4г". A bare number is hours. */
+function Estimate({ task, onSave }: { task: Task; onSave: (hours: number | null) => void }) {
+  const minutes = estimateOf(task)
+  const shown = minutes === null ? "" : spell(minutes)
+  const [text, setText] = React.useState(shown)
+  const [last, setLast] = React.useState(shown)
+  if (shown !== last) {
+    setLast(shown)
+    setText(shown)
   }
+  const next = text.trim() ? parseMinutes(text) : null
+  const bad = !!text.trim() && next === null
   return (
     <Input
-      type="number"
-      inputMode="decimal"
-      min={0}
-      max={999}
-      step={0.5}
-      placeholder="—"
-      aria-label="Години"
+      placeholder="Напр. 1д 4г"
+      title={bad ? "Напиши час так: 2т 4д 6г 45хв" : undefined}
+      maxLength={40}
+      aria-label="Оцінка часу"
+      aria-invalid={bad}
       value={text}
       onChange={(e) => setText(e.target.value)}
+      onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
       onBlur={() => {
-        const n = text === "" ? null : Number(text)
-        if (n !== value && (n === null || (n >= 0 && n <= 999))) onSave(n)
+        if (bad || next === minutes) return setText(shown)
+        setText(next === null ? "" : spell(next))
+        onSave(next === null ? null : next / 60)
       }}
     />
   )
@@ -294,12 +303,16 @@ function Checklist({ task }: { task: Task }) {
   )
 }
 
-function Feed({ task }: { task: Task }) {
-  const { setComments } = usePlanner()
+const SHOWN = { all: "Усі", comments: "Коментарі", history: "Історія", log: "Час" } as const
+type Shown = keyof typeof SHOWN
+
+function Activity({ task, onLog }: { task: Task; onLog: (target: LogTarget) => void }) {
+  const { data, setComments } = usePlanner()
   const [feed, setFeed] = React.useState<FeedItem[] | null>(null)
+  const [shown, setShown] = React.useState<Shown>("all")
+  const [newest, setNewest] = React.useState(true)
   const [text, setText] = React.useState("")
   const [busy, setBusy] = React.useState(false)
-  const end = React.useRef<HTMLDivElement>(null)
 
   // Reload after a change that leaves a line in the history, or a comment from elsewhere.
   const key = [task.id, task.status, task.date, task.endDate, task.personId, task.priority, task.comments].join()
@@ -333,20 +346,84 @@ function Feed({ task }: { task: Task }) {
   const send = async () => {
     const body = text.trim()
     if (!body || busy) return
-    if (await save(() => api.addComment(task.id, body))) {
-      setText("")
-      end.current?.scrollIntoView({ block: "nearest" })
-    }
+    if (await save(() => api.addComment(task.id, body))) setText("")
   }
+
+  const events = (feed ?? []).filter(
+    (f) => shown === "all" || (shown === "log" ? false : (f.kind === "comment") === (shown === "comments"))
+  )
+  const logs = shown === "all" || shown === "log" ? data.entries.filter((e) => e.taskId === task.id) : []
+  const items = [
+    ...events.map((f) => ({ at: f.createdAt, id: f.id, event: f, log: null })),
+    ...logs.map((e) => ({ at: e.start, id: e.id, event: null, log: e })),
+  ].sort((a, b) => (newest ? -1 : 1) * a.at.localeCompare(b.at))
 
   return (
     <aside className="flex flex-col border-t bg-sidebar md:min-h-0 md:border-t-0 md:border-l">
-      <h3 className="px-4 pt-4 pb-2 font-medium">Коментарі й історія</h3>
-      <div className="flex flex-1 flex-col gap-4 px-4 py-2 md:overflow-y-auto">
-        {!feed && <Skeleton className="h-12" />}
-        {feed?.length === 0 && <p className="text-muted-foreground">Поки порожньо.</p>}
-        {feed?.map((f) =>
-          f.kind === "comment" ? (
+      <div className="flex items-center justify-between pt-3 pr-2 pb-2 pl-4">
+        <h3 className="font-medium">Активність</h3>
+        <Button
+          size="sm"
+          variant="ghost"
+          className="font-normal text-muted-foreground"
+          onClick={() => setNewest(!newest)}
+        >
+          {newest ? "Спершу нові" : "Спершу старі"}
+          <ArrowDownUpIcon />
+        </Button>
+      </div>
+      <Tabs value={shown} onValueChange={(v: Shown) => setShown(v)} className="px-4 pb-2">
+        <TabsList className="w-full">
+          {(Object.keys(SHOWN) as Shown[]).map((s) => (
+            <TabsTrigger key={s} value={s} className="px-1.5">
+              {SHOWN[s]}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
+      {(shown === "all" || shown === "comments") && (
+        <form
+          className="flex flex-col gap-2 px-4 py-2"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void send()
+          }}
+        >
+          <Textarea
+            value={text}
+            maxLength={5000}
+            placeholder="Напиши коментар"
+            aria-label="Коментар"
+            className="min-h-16 bg-background"
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void send()
+            }}
+          />
+          {text.trim() && (
+            <Button type="submit" className="self-end" disabled={busy}>
+              Надіслати
+            </Button>
+          )}
+        </form>
+      )}
+      <div className="flex flex-1 flex-col gap-4 px-4 pt-2 pb-[calc(1rem+env(safe-area-inset-bottom))] md:overflow-y-auto">
+        {!feed && shown !== "log" && <Skeleton className="h-12 shrink-0" />}
+        {(feed || shown === "log") && !items.length && (
+          <p className="text-muted-foreground">
+            {shown === "log" ? "Часу на цю задачу ще не записано." : "Поки порожньо."}
+          </p>
+        )}
+        {shown === "log" && (
+          <Button variant="outline" className="shrink-0 self-start" onClick={() => onLog({ taskId: task.id })}>
+            <ClockPlusIcon />
+            Записати час
+          </Button>
+        )}
+        {items.map(({ id, event: f, log }) =>
+          log ? (
+            <LogItem key={id} entry={log} onEdit={(entry) => onLog({ entry })} />
+          ) : f.kind === "comment" ? (
             <div key={f.id} className="group/comment flex flex-col gap-1">
               <div className="flex items-center gap-2 text-xs text-muted-foreground">
                 <PersonAvatar person={{ id: "", name: f.authorName, color: "#737373" }} />
@@ -374,30 +451,7 @@ function Feed({ task }: { task: Task }) {
             </p>
           )
         )}
-        <div ref={end} />
       </div>
-      <form
-        className="flex flex-col gap-2 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]"
-        onSubmit={(e) => {
-          e.preventDefault()
-          void send()
-        }}
-      >
-        <Textarea
-          value={text}
-          maxLength={5000}
-          placeholder="Напиши коментар"
-          aria-label="Коментар"
-          className="min-h-16 bg-background"
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void send()
-          }}
-        />
-        <Button type="submit" className="self-end" disabled={!text.trim() || busy}>
-          Надіслати
-        </Button>
-      </form>
     </aside>
   )
 }

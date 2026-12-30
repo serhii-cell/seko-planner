@@ -59,11 +59,6 @@ export const ago = (iso: string) => {
 }
 
 const at = (ms: number) => Math.max(0, ms)
-/** "1:02:05", for a running timer */
-export const clock = (ms: number) => {
-  const t = Math.floor(at(ms) / 1000)
-  return `${Math.floor(t / 3600)}:${pad(Math.floor(t / 60) % 60)}:${pad(t % 60)}`
-}
 /** "1 год 20 хв" */
 export const duration = (ms: number) => {
   const t = Math.round(at(ms) / 60000)

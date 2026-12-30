@@ -14,7 +14,6 @@ import {
   type PostsUi,
 } from "@/components/planner/posts-views"
 import type { PostDraft } from "@/components/planner/store"
-import { RunningPill } from "@/components/planner/timer"
 import { Button } from "@/components/ui/button"
 import { SidebarTrigger } from "@/components/ui/sidebar"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -85,7 +84,6 @@ export function ContentPage({ tab, start: first }: { tab: ContentTab; start: Con
       <header className="flex items-center gap-1">
         <SidebarTrigger className="-ml-1.5 md:hidden" />
         <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-        <RunningPill />
       </header>
       <p className="mt-1 mb-4 text-muted-foreground md:mb-5">
         {tab === "base"

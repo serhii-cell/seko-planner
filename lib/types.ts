@@ -17,22 +17,31 @@ export type Task = {
   date: string | null
   /** The last day, when it takes several. */
   endDate: string | null
+  /** The estimate */
   hours: number | null
+  /** Minutes the whole task takes, once the time left was set by hand. */
+  effort: number | null
   personId: string | null
   labelId: string | null
   createdAt: string
   checks: Check[]
   comments: number
 }
-/** One stretch of tracked time; no end means the timer is running. */
+/** Logged work: when it started and how long it took. */
 export type Entry = {
   id: string
+  /** Whose time it is */
+  email: string
+  authorName: string
+  mine: boolean
   title: string
+  /** What was done */
+  note: string
   taskId: string | null
   labelId: string | null
   /** ISO */
   start: string
-  end: string | null
+  end: string
 }
 /* ---- Контент ---- */
 

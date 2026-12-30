@@ -36,7 +36,7 @@ export default async function Page({ searchParams }: Props) {
       dark={await isDark()}
       goal={GOAL}
       workspace={me.workspaceName}
-      user={{ name: me.name, image: me.image }}
+      user={{ email: me.email, name: me.name, image: me.image }}
       content={content}
     />
   )

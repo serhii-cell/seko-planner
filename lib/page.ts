@@ -1,6 +1,9 @@
-const PAGES = ["tasks", "tracker", "content", "clients", "goal"] as const
+const PAGES = ["tasks", "worklog", "content", "clients", "goal"] as const
 export type Page = (typeof PAGES)[number]
 
 /** The section named in the address, ?page= */
 export const pageFrom = (value: unknown): Page =>
-  PAGES.find((p) => p === value) ?? "tasks"
+  // the time tracker used to live there
+  value === "tracker"
+    ? "worklog"
+    : (PAGES.find((p) => p === value) ?? "tasks")

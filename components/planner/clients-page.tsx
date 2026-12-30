@@ -17,7 +17,6 @@ import { ClientDialog } from "@/components/planner/client-dialog"
 import { useMoveClient } from "@/components/planner/client-move"
 import { Field } from "@/components/planner/fields"
 import { usePlanner } from "@/components/planner/store"
-import { RunningPill } from "@/components/planner/timer"
 import { dragProps, useDrop } from "@/components/planner/use-drop"
 import { Button } from "@/components/ui/button"
 import {
@@ -74,7 +73,6 @@ export function ClientsPage({ start }: { start: string | null }) {
       <header className="flex flex-wrap items-center gap-x-1">
         <SidebarTrigger className="-ml-1.5 md:hidden" />
         <h1 className="text-2xl font-semibold tracking-tight">Пошук клієнтів</h1>
-        <RunningPill />
         <LastRun />
       </header>
       <div className="mt-3 mb-4 flex flex-wrap items-center gap-2 md:mt-4 md:mb-5">
